@@ -1,0 +1,195 @@
+{
+  "version": 1,
+  "author": "Khoa",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "wokwi-esp32-devkit-v1",
+      "id": "esp",
+      "top": 0,
+      "left": 0,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-lcd1602",
+      "id": "lcd",
+      "top": -150,
+      "left": 150,
+      "attrs": {
+        "pins": "i2c"
+      }
+    },
+    {
+      "type": "wokwi-servo",
+      "id": "servo",
+      "top": 150,
+      "left": 200,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-hc-sr04",
+      "id": "ultrasonic",
+      "top": 280,
+      "left": -150,
+      "attrs": {
+        "distance": "150"
+      }
+    },
+    {
+      "type": "wokwi-slide-switch",
+      "id": "sw_slot1",
+      "top": 50,
+      "left": -150,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-slide-switch",
+      "id": "sw_slot2",
+      "top": 100,
+      "left": -150,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-slide-switch",
+      "id": "sw_slot3",
+      "top": 150,
+      "left": -150,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-buzzer",
+      "id": "buzzer",
+      "top": -50,
+      "left": 200,
+      "attrs": {}
+    }
+  ],
+  "connections": [
+    [
+      "esp:TX0",
+      "$serialMonitor:RX",
+      "",
+      []
+    ],
+    [
+      "esp:RX0",
+      "$serialMonitor:TX",
+      "",
+      []
+    ],
+    [
+      "esp:D21",
+      "lcd:SDA",
+      "blue",
+      []
+    ],
+    [
+      "esp:D22",
+      "lcd:SCL",
+      "cyan",
+      []
+    ],
+    [
+      "lcd:VCC",
+      "esp:VIN",
+      "red",
+      []
+    ],
+    [
+      "lcd:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "servo:V+",
+      "esp:VIN",
+      "red",
+      []
+    ],
+    [
+      "servo:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "servo:PWM",
+      "esp:D15",
+      "orange",
+      []
+    ],
+    [
+      "ultrasonic:VCC",
+      "esp:VIN",
+      "red",
+      []
+    ],
+    [
+      "ultrasonic:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "ultrasonic:TRIG",
+      "esp:D5",
+      "green",
+      []
+    ],
+    [
+      "ultrasonic:ECHO",
+      "esp:D18",
+      "yellow",
+      []
+    ],
+    [
+      "sw_slot1:2",
+      "esp:D12",
+      "yellow",
+      []
+    ],
+    [
+      "sw_slot1:1",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "sw_slot2:2",
+      "esp:D14",
+      "yellow",
+      []
+    ],
+    [
+      "sw_slot2:1",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "sw_slot3:2",
+      "esp:D27",
+      "yellow",
+      []
+    ],
+    [
+      "sw_slot3:1",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "buzzer:2",
+      "esp:D25",
+      "purple",
+      []
+    ],
+    [
+      "buzzer:1",
+      "esp:GND.1",
+      "black",
+      []
+    ]
+  ]
+}
