@@ -1,0 +1,1489 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mô Phỏng Bãi Đỗ Xe Mini Thông Minh IoT - Nhóm 19 (Đề Tài 13)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #070b14;
+      color: #f8fafc;
+      overflow-x: hidden;
+    }
+
+    .mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* المàn hình LCD 16x2 I2C chuẩn thực tế */
+    .lcd-display {
+      background: linear-gradient(180deg, #65a30d 0%, #4d7c0f 100%);
+      color: #0f1f02;
+      font-family: 'JetBrains Mono', monospace;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.25);
+      box-shadow: inset 0 3px 10px rgba(0, 0, 0, 0.55), 0 0 0 4px #334155;
+      letter-spacing: 1.2px;
+    }
+
+    .lcd-display.lcd-full {
+      background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%);
+      color: #2a0404;
+    }
+
+    /* Hiệu ứng sáng đèn cho 4 tầng kiến trúc IoT */
+    .tier-card {
+      transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .tier-active-1 {
+      border-color: #f59e0b !important;
+      background: rgba(245, 158, 11, 0.16) !important;
+      box-shadow: 0 0 18px rgba(245, 158, 11, 0.35);
+      transform: translateY(-2px);
+    }
+    .tier-active-2 {
+      border-color: #06b6d4 !important;
+      background: rgba(6, 182, 212, 0.16) !important;
+      box-shadow: 0 0 18px rgba(6, 182, 212, 0.35);
+      transform: translateY(-2px);
+    }
+    .tier-active-3 {
+      border-color: #a855f7 !important;
+      background: rgba(168, 85, 247, 0.16) !important;
+      box-shadow: 0 0 18px rgba(168, 85, 247, 0.35);
+      transform: translateY(-2px);
+    }
+    .tier-active-4 {
+      border-color: #10b981 !important;
+      background: rgba(16, 185, 129, 0.2) !important;
+      box-shadow: 0 0 20px rgba(16, 185, 129, 0.45);
+      transform: translateY(-2px);
+    }
+
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- HEADER ĐIỀU KHIỂN -->
+  <header class="bg-slate-900/95 border-b border-slate-800 px-5 py-2.5 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-30 backdrop-blur">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 font-extrabold text-base shadow">
+        P
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">Đề Tài 13 · Nhóm 19</span>
+          <span class="text-xs text-slate-400">GVHD: ThS. Võ Hoàng Hải</span>
+        </div>
+        <h1 class="text-sm sm:text-base font-bold text-white">Hệ Thống Bãi Đỗ Xe Mini Thông Minh Ứng Dụng IoT (Kiến Trúc 4 Tầng)</h1>
+      </div>
+    </div>
+
+    <!-- Cụm điều khiển Tần suất xe & Thao tác nhanh -->
+    <div class="flex flex-wrap items-center gap-2.5">
+      <!-- 3. Thanh điều khiển tần suất xe xuất hiện (Thấp / Bình thường / Cao) -->
+      <div class="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-1 text-xs">
+        <span class="text-slate-400 px-2 font-medium">Tần suất xe:</span>
+        <button id="freqLowBtn" onclick="setSpawnFrequency('low')" class="px-2.5 py-1 rounded-md text-slate-300 hover:text-white transition font-medium">
+          Thấp (12-16s)
+        </button>
+        <button id="freqNormalBtn" onclick="setSpawnFrequency('normal')" class="px-2.5 py-1 rounded-md bg-emerald-600 text-white font-semibold shadow transition">
+          Bình thường (8-12s)
+        </button>
+        <button id="freqHighBtn" onclick="setSpawnFrequency('high')" class="px-2.5 py-1 rounded-md text-slate-300 hover:text-white transition font-medium">
+          Cao (5-7s)
+        </button>
+      </div>
+
+      <button id="btnToggleLoop" onclick="toggleAutoLoop()" class="px-3 py-1.5 rounded-lg bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-600/30 text-xs font-semibold transition flex items-center gap-1.5">
+        <span id="loopDot" class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+        <span id="loopLabel">Vòng lặp: BẬT</span>
+      </button>
+
+      <button onclick="spawnCarManual()" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition shadow">
+        + Thêm Xe Tới Cổng
+      </button>
+
+      <button onclick="triggerFullLotScenario()" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold transition shadow">
+        Test Bãi Đầy (Fail-Safe)
+      </button>
+
+      <button onclick="resetSimulation()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition">
+        Reset
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE (CĂN ĐỀU CHIỀU CAO 2 CỘT KHÔNG CÒN KHOẢNG TRỐNG) -->
+  <main class="flex-1 max-w-[1680px] w-full mx-auto p-3.5 grid grid-cols-1 xl:grid-cols-12 gap-3.5 items-stretch">
+
+    <!-- CỘT TRÁI (8 CỘT): MÔ PHỎNG BÃI XE + GPIO + KIẾN TRÚC 4 TẦNG -->
+    <div class="xl:col-span-8 flex flex-col gap-3.5 justify-between">
+
+      <!-- KHUNG CANVAS MÔ PHỎNG 2D -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-3 shadow-xl flex flex-col gap-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-200">Mô Phỏng Bãi Đỗ Xe Vật Lý (Wokwi Sensing &amp; Actuator)</span>
+            <span class="text-[11px] text-slate-400 hidden sm:inline">— Click vào xe đang đỗ trong ô để cho xe rời bãi ngay</span>
+          </div>
+          <div class="flex items-center gap-2 text-xs mono">
+            <span class="px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-sky-400">
+              HC-SR04: <b id="headerSonarVal">85 cm</b>
+            </span>
+            <span class="px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-amber-400">
+              Servo SG90: <b id="headerServoVal">0° (ĐÓNG)</b>
+            </span>
+            <span class="px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-emerald-400">
+              Xe tiếp theo: <b id="nextSpawnTimerText">8.0s</b>
+            </span>
+          </div>
+        </div>
+
+        <!-- Canvas Container (Đã bỏ hoàn toàn Fail-safe Overlay chắn tầm nhìn) -->
+        <div class="relative w-full aspect-[16/9.6] bg-slate-950 rounded-lg border border-slate-800 overflow-hidden shadow-inner">
+          <canvas id="parkingCanvas" width="860" height="515" class="w-full h-full block cursor-pointer"></canvas>
+        </div>
+
+        <!-- Thanh Trạng Thái Chân GPIO ESP32 (Slide 14) -->
+        <div class="grid grid-cols-2 sm:grid-cols-6 gap-2 pt-0.5 text-[11px] mono">
+          <div class="bg-slate-950/90 border border-slate-800 rounded-lg px-2.5 py-1.5 flex items-center justify-between">
+            <span class="text-slate-400">IR1 (GPIO34):</span>
+            <span id="valIr1" class="font-bold text-emerald-400">LOW (0)</span>
+          </div>
+          <div class="bg-slate-950/90 border border-slate-800 rounded-lg px-2.5 py-1.5 flex items-center justify-between">
+            <span class="text-slate-400">IR2 (GPIO35):</span>
+            <span id="valIr2" class="font-bold text-emerald-400">LOW (0)</span>
+          </div>
+          <div class="bg-slate-950/90 border border-slate-800 rounded-lg px-2.5 py-1.5 flex items-center justify-between">
+            <span class="text-slate-400">IR3 (GPIO32):</span>
+            <span id="valIr3" class="font-bold text-emerald-400">LOW (0)</span>
+          </div>
+          <div class="bg-slate-950/90 border border-slate-800 rounded-lg px-2.5 py-1.5 flex items-center justify-between">
+            <span class="text-slate-400">SR04 (26/27):</span>
+            <span id="valSonar" class="font-bold text-sky-400">85 cm</span>
+          </div>
+          <div class="bg-slate-950/90 border border-slate-800 rounded-lg px-2.5 py-1.5 flex items-center justify-between">
+            <span class="text-slate-400">Servo (GPIO25):</span>
+            <span id="valServo" class="font-bold text-amber-400">0° (ĐÓNG)</span>
+          </div>
+          <div class="bg-slate-950/90 border border-slate-800 rounded-lg px-2.5 py-1.5 flex items-center justify-between">
+            <span class="text-slate-400">LCD (21/22):</span>
+            <span class="font-bold text-lime-400">0x27 OK</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- KHUNG KIẾN TRÚC IOT 4 TẦNG (ĐÃ SỬA ĐÈN SÁNG ĐẦY ĐỦ CẢ 4 TẦNG) -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5 shadow-xl">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-200">Luồng Hoạt Động Kiến Trúc IoT 4 Tầng (Sensing ➔ Network ➔ Middleware ➔ Application)</span>
+          </div>
+          <span id="activeFlowStatus" class="text-xs mono text-emerald-400 bg-emerald-950/60 border border-emerald-700/50 px-2.5 py-0.5 rounded">
+            Hệ thống sẵn sàng — Tự động đồng bộ 4 tầng
+          </span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-2.5 text-xs">
+          <!-- Tầng 1 -->
+          <div id="tier1" class="tier-card p-3 rounded-lg bg-slate-950/90 border border-slate-800">
+            <div class="flex items-center justify-between mb-1">
+              <span class="font-bold text-amber-400">1. SENSING LAYER</span>
+              <span id="tier1Badge" class="text-[10px] mono px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-300">Wokwi HW</span>
+            </div>
+            <p class="text-[11px] text-slate-400 leading-relaxed">Đọc 3 cảm biến IR (Ô 1, 2, 3), siêu âm HC-SR04 tại cổng, xuất xung PWM mở Servo SG90 &amp; hiển thị LCD.</p>
+          </div>
+
+          <!-- Tầng 2 -->
+          <div id="tier2" class="tier-card p-3 rounded-lg bg-slate-950/90 border border-slate-800">
+            <div class="flex items-center justify-between mb-1">
+              <span class="font-bold text-cyan-400">2. NETWORK LAYER</span>
+              <span id="tier2Badge" class="text-[10px] mono px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-300">ESP32 MQTT</span>
+            </div>
+            <p class="text-[11px] text-slate-400 leading-relaxed">Kết nối Wi-Fi, đóng gói JSON publish lên <code class="text-emerald-300">parking/status</code> &amp; nhận lệnh <code class="text-purple-300">parking/gate/command</code>.</p>
+          </div>
+
+          <!-- Tầng 3 -->
+          <div id="tier3" class="tier-card p-3 rounded-lg bg-slate-950/90 border border-slate-800">
+            <div class="flex items-center justify-between mb-1">
+              <span class="font-bold text-purple-400">3. MIDDLEWARE</span>
+              <span id="tier3Badge" class="text-[10px] mono px-1.5 py-0.5 rounded bg-purple-500/10 text-purple-300">Mosquitto/Node-RED</span>
+            </div>
+            <p class="text-[11px] text-slate-400 leading-relaxed">Node-RED phân tích JSON, tính số chỗ trống, kích hoạt Rule Fail-safe khóa cổng khi <code class="text-rose-400">free = 0</code>.</p>
+          </div>
+
+          <!-- Tầng 4 -->
+          <div id="tier4" class="tier-card p-3 rounded-lg bg-slate-950/90 border border-slate-800">
+            <div class="flex items-center justify-between mb-1">
+              <span class="font-bold text-emerald-400">4. APPLICATION</span>
+              <span id="tier4Badge" class="text-[10px] mono px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-300">Dashboard &amp; Bot</span>
+            </div>
+            <p class="text-[11px] text-slate-400 leading-relaxed">Cập nhật Gauge, đèn trạng thái 3 ô realtime trên Dashboard và bắn cảnh báo Telegram khi hết chỗ.</p>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- CỘT PHẢI (4 CỘT): LCD + DASHBOARD + TELEGRAM + MQTT LOG (LẤP ĐẦY 100% CHIỀU CAO) -->
+    <div class="xl:col-span-4 flex flex-col gap-3.5 h-full">
+
+      <!-- 1. MÀN HÌNH LCD I2C 16x2 TẠI BÃI -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5 shadow-xl">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-300">Màn Hình LCD I2C 16×2 Tại Cổng</span>
+          <span class="text-[11px] mono text-lime-400">SDA:21 · SCL:22</span>
+        </div>
+        <div id="lcdScreen" class="lcd-display rounded-lg p-3 text-sm sm:text-base font-bold select-none">
+          <div id="lcdRow0" class="whitespace-pre">FREE SLOTS: 3/3 </div>
+          <div id="lcdRow1" class="whitespace-pre mt-1">S1:O  S2:O  S3:O</div>
+        </div>
+      </div>
+
+      <!-- 2. GIAO DIỆN NODE-RED DASHBOARD (TẦNG APPLICATION) -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5 shadow-xl flex flex-col gap-3">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+            <span class="text-xs font-bold uppercase tracking-wider text-white">Node-RED Dashboard (Tầng 4)</span>
+          </div>
+          <span id="dashModeBadge" class="text-[11px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-semibold">
+            Tự động (Normal)
+          </span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <!-- Gauge Chỗ trống -->
+          <div class="bg-slate-950 border border-slate-800 rounded-lg p-2.5 flex flex-col items-center justify-center">
+            <span class="text-[11px] text-slate-400">Chỗ trống hiện tại</span>
+            <div id="dashFreeNumber" class="text-2xl font-extrabold mono text-emerald-400 my-0.5">3 / 3</div>
+            <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden mt-1">
+              <div id="dashGaugeFill" class="h-full bg-emerald-500 transition-all duration-300" style="width: 100%"></div>
+            </div>
+          </div>
+
+          <!-- Điều khiển Barie từ xa (Downlink) -->
+          <div class="bg-slate-950 border border-slate-800 rounded-lg p-2.5 flex flex-col justify-between">
+            <div>
+              <span class="text-[11px] text-slate-400">Trạng thái Barie:</span>
+              <div id="dashGateState" class="text-xs font-bold mono text-amber-400 mt-0.5">ĐÓNG (0°)</div>
+            </div>
+            <button onclick="manualRemoteOpenGate()" class="mt-2 w-full py-1.5 px-2 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold transition shadow">
+              ⚡ Mở Barie Khẩn Cấp
+            </button>
+          </div>
+        </div>
+
+        <!-- Trạng thái 3 Ô đỗ trên Dashboard -->
+        <div class="grid grid-cols-3 gap-2 text-center">
+          <div id="dashSlot1" class="p-2 rounded-lg bg-emerald-950/30 border border-emerald-600/40 transition">
+            <div class="text-xs font-bold text-slate-200">Ô ĐỖ 1</div>
+            <div id="dashSlot1Badge" class="mt-1 inline-block px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-300">TRỐNG</div>
+          </div>
+          <div id="dashSlot2" class="p-2 rounded-lg bg-emerald-950/30 border border-emerald-600/40 transition">
+            <div class="text-xs font-bold text-slate-200">Ô ĐỖ 2</div>
+            <div id="dashSlot2Badge" class="mt-1 inline-block px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-300">TRỐNG</div>
+          </div>
+          <div id="dashSlot3" class="p-2 rounded-lg bg-emerald-950/30 border border-emerald-600/40 transition">
+            <div class="text-xs font-bold text-slate-200">Ô ĐỖ 3</div>
+            <div id="dashSlot3Badge" class="mt-1 inline-block px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-300">TRỐNG</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. KHUNG TELEGRAM BOT ALERT & LUỒNG BẢN TIN MQTT (CO GIÃN LẤP ĐẦY KHOẢNG TRỐNG) -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5 shadow-xl flex-1 flex flex-col gap-3 min-h-[340px]">
+
+        <!-- Khung Telegram Bot Alert (Chiếm 50% chiều cao khung dưới) -->
+        <div class="flex-1 flex flex-col min-h-[135px]">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-xs font-bold uppercase tracking-wider text-sky-400 flex items-center gap-1.5">
+              <span>✈️ Telegram Bot Notification</span>
+            </span>
+            <span class="text-[10px] mono px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-300 border border-sky-500/20">@SmartParkingNhom19_Bot</span>
+          </div>
+          <div id="telegramFeed" class="flex-1 bg-slate-950 border border-slate-800 rounded-lg p-2.5 overflow-y-auto space-y-2 text-[11px] max-h-[165px]">
+          </div>
+        </div>
+
+        <!-- Khung Luồng Bản Tin MQTT Uplink / Downlink (Chiếm 50% chiều cao còn lại) -->
+        <div class="flex-1 flex flex-col min-h-[145px] border-t border-slate-800 pt-2.5">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-xs font-bold uppercase tracking-wider text-cyan-400">Luồng Bản Tin MQTT (Broker Mosquitto)</span>
+            <span id="mqttLatestPayload" class="text-[10px] mono text-emerald-400">{"s1":0,"s2":0,"s3":0,"free":3}</span>
+          </div>
+          <div id="mqttLogFeed" class="flex-1 bg-slate-950 border border-slate-800 rounded-lg p-2.5 overflow-y-auto space-y-1.5 text-[11px] mono max-h-[175px]">
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+  </main>
+
+  <script>
+    const canvas = document.getElementById('parkingCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // =========================================================================
+    // 1. CẤU HÌNH 3 Ô ĐỖ XE & CỔNG BARIE THEO BÁO CÁO NHÓM 19
+    // =========================================================================
+    const SLOTS = [
+      { id: 1, name: 'Ô 1', gpio: 34, x: 350, y: 55, w: 125, h: 155, occupied: false, reserved: false, car: null },
+      { id: 2, name: 'Ô 2', gpio: 35, x: 515, y: 55, w: 125, h: 155, occupied: false, reserved: false, car: null },
+      { id: 3, name: 'Ô 3', gpio: 32, x: 680, y: 55, w: 125, h: 155, occupied: false, reserved: false, car: null }
+    ];
+
+    const GATE = {
+      x: 220,
+      y: 265,
+      angle: 0,           // 0: Đóng chắn ngang đường, 90: Mở dựng lên
+      targetAngle: 0,
+      isOpen: false,
+      closeTimer: null,
+      sonarDistance: 85,  // cm (< 10cm phát hiện có xe chờ)
+      carWaiting: false,
+      activeCar: null
+    };
+
+    const CAR_COLORS = [
+      { body: '#3b82f6', roof: '#1d4ed8' },
+      { body: '#10b981', roof: '#047857' },
+      { body: '#f59e0b', roof: '#b45309' },
+      { body: '#ec4899', roof: '#be185d' },
+      { body: '#8b55f7', roof: '#5b21b6' },
+      { body: '#06b6d4', roof: '#0e7490' }
+    ];
+
+    let cars = [];
+    let carIdCounter = 1;
+    let autoLoopEnabled = true;
+
+    // 3. Cấu hình 3 mức Tần suất xe xuất hiện (Thấp / Bình thường / Cao)
+    // Đã nới lỏng thời gian xuất hiện xe để bãi thông thoáng, không bị dồn cục
+    const SPAWN_FREQUENCIES = {
+      low:    { minTicks: 720, maxTicks: 960, tailChance: 0.15, label: 'Thấp (12-16s)' },     // ~12s - 16s
+      normal: { minTicks: 480, maxTicks: 720, tailChance: 0.25, label: 'Bình thường (8-12s)' }, // ~8s - 12s
+      high:   { minTicks: 300, maxTicks: 440, tailChance: 0.35, label: 'Cao (5-7s)' }          // ~5s - 7.3s
+    };
+    let currentFreqMode = 'normal';
+    let autoSpawnCooldown = 120; // Xe đầu tiên xuất hiện sau 2 giây
+
+    function getRandomSpawnTicks() {
+      const cfg = SPAWN_FREQUENCIES[currentFreqMode];
+      return cfg.minTicks + Math.floor(Math.random() * (cfg.maxTicks - cfg.minTicks));
+    }
+
+    function setSpawnFrequency(mode) {
+      currentFreqMode = mode;
+      const modes = ['low', 'normal', 'high'];
+      const ids = { low: 'freqLowBtn', normal: 'freqNormalBtn', high: 'freqHighBtn' };
+
+      modes.forEach(m => {
+        const btn = document.getElementById(ids[m]);
+        if (m === mode) {
+          btn.className = 'px-2.5 py-1 rounded-md bg-emerald-600 text-white font-semibold shadow transition';
+        } else {
+          btn.className = 'px-2.5 py-1 rounded-md text-slate-300 hover:text-white transition font-medium';
+        }
+      });
+
+      // Cập nhật lại bộ đếm phù hợp ngay với chế độ vừa chọn
+      autoSpawnCooldown = Math.min(autoSpawnCooldown, getRandomSpawnTicks());
+    }
+
+    // =========================================================================
+    // 2. HIỆU ỨNG SÁNG ĐÈN KIẾN TRÚC 4 TẦNG (ĐẢM BẢO TẦNG 4 LUÔN SÁNG KHI UPDATE)
+    // =========================================================================
+    const tierTimers = { 1: null, 2: null, 3: null, 4: null };
+
+    function pulseSingleTier(tierNum, statusMessage = null, duration = 900) {
+      const el = document.getElementById(`tier${tierNum}`);
+      if (!el) return;
+
+      el.classList.add(`tier-active-${tierNum}`);
+      if (statusMessage) {
+        document.getElementById('activeFlowStatus').textContent = statusMessage;
+      }
+
+      if (tierTimers[tierNum]) clearTimeout(tierTimers[tierNum]);
+      tierTimers[tierNum] = setTimeout(() => {
+        el.classList.remove(`tier-active-${tierNum}`);
+      }, duration);
+    }
+
+    // Hiệu ứng lan truyền tuần tự qua cả 4 tầng: Sensing (1) -> Network (2) -> Middleware (3) -> Application (4)
+    function triggerFull4TierCascade(summaryText) {
+      pulseSingleTier(1, `Tầng 1 (Sensing): ${summaryText}`, 700);
+      setTimeout(() => pulseSingleTier(2, `Tầng 2 (Network): ESP32 publish JSON qua MQTT`, 700), 140);
+      setTimeout(() => pulseSingleTier(3, `Tầng 3 (Middleware): Node-RED xử lý logic & đếm chỗ trống`, 700), 280);
+      setTimeout(() => pulseSingleTier(4, `Tầng 4 (Application): Cập nhật Dashboard & Telegram Bot`, 950), 420);
+    }
+
+    // =========================================================================
+    // 3. LỚP ĐỐI TƯỢNG XE Ô TÔ & THUẬT TOÁN CHỐNG KẸT XE (ANTI-DEADLOCK)
+    // =========================================================================
+    class Vehicle {
+      constructor(startOffsetX = -65) {
+        this.id = carIdCounter++;
+        const palette = CAR_COLORS[this.id % CAR_COLORS.length];
+        this.color = palette.body;
+        this.roofColor = palette.roof;
+        this.plate = `51K-${100 + (this.id * 37) % 899}`;
+
+        this.x = startOffsetX;
+        this.y = 325;
+        this.angle = 0;
+        this.baseSpeed = 2.3 + Math.random() * 0.35;
+        this.speed = this.baseSpeed;
+
+        this.state = 'APPROACHING_GATE';
+        this.targetSlot = null;
+        this.parkTimer = 0;
+        // Thời gian đỗ ngẫu nhiên (18s - 45s) giúp bãi dễ đầy tự nhiên
+        this.maxParkTime = 1080 + Math.floor(Math.random() * 1620);
+        this.checkWaitTicks = 0;
+        this.stuckTicks = 0; // Bộ đếm phát hiện đứng yên quá lâu để tự gỡ kẹt
+      }
+
+      // Hàm kiểm tra khoảng cách an toàn KHÔNG gây khóa chết (Mutual Deadlock)
+      isBlockedByOtherCar() {
+        for (const other of cars) {
+          if (other === this || other.state === 'DONE' || other.state === 'PARKED') continue;
+
+          // 1. Khi đang tiến đến cổng (APPROACHING_GATE): chỉ nhường xe đang ở phía trước trên cùng làn vào
+          if (this.state === 'APPROACHING_GATE') {
+            if (
+              (other.state === 'APPROACHING_GATE' ||
+               other.state === 'CHECKING_AT_GATE' ||
+               (other.state === 'REJECTED_AT_GATE' && other.y < 365) ||
+               (other.state === 'PASSING_GATE' && other.x < 250)) &&
+              other.x > this.x &&
+              other.x - this.x < 94
+            ) {
+              return true;
+            }
+          }
+
+          // 2. Khi đang chạy qua cổng vào sân bãi (PASSING_GATE):
+          // Quy tắc chống Deadlock: Nhường quyền ưu tiên cho xe đang lùi ra (BACKING_OUT) hoặc xe đi trước
+          if (this.state === 'PASSING_GATE') {
+            if (
+              other.state === 'PASSING_GATE' &&
+              other.x > this.x &&
+              other.x - this.x < 92
+            ) {
+              return true;
+            }
+            // Nếu có xe phía trước đang lùi ra từ ô đỗ thì tạm dừng nhường cho xe đó lùi xong
+            if (
+              other.state === 'BACKING_OUT' &&
+              other.x > this.x - 15 &&
+              other.x - this.x < 115
+            ) {
+              return true;
+            }
+          }
+
+          // 3. Khi xe từ trong ô lùi ra (BACKING_OUT):
+          // Được quyền ưu tiên cao hơn xe mới vào, chỉ nhường xe khác đang lùi ra trước đó
+          if (this.state === 'BACKING_OUT') {
+            if (
+              other.state === 'BACKING_OUT' &&
+              other.id < this.id &&
+              Math.abs(other.x - this.x) < 95
+            ) {
+              return true;
+            }
+          }
+
+          // 4. Khi xe chạy trên làn thoát (HEADING_EXIT): chỉ nhường xe đi trước trên cùng làn thoát
+          if (this.state === 'HEADING_EXIT') {
+            if (
+              other.state === 'HEADING_EXIT' &&
+              Math.abs(other.y - this.y) < 32 &&
+              other.x > this.x &&
+              other.x - this.x < 90
+            ) {
+              return true;
+            }
+          }
+        }
+        return false;
+      }
+
+      leaveParkingSlot() {
+        if (this.state !== 'PARKED') return;
+        if (this.targetSlot) {
+          this.targetSlot.occupied = false;
+          this.targetSlot.reserved = false;
+          this.targetSlot.car = null;
+        }
+        this.state = 'BACKING_OUT';
+        updateHardwareAndPublishMQTT(`Xe ${this.plate} rời ${this.targetSlot ? this.targetSlot.name : 'bãi'}`);
+      }
+
+      update() {
+        const prevX = this.x;
+        const prevY = this.y;
+
+        if (this.isBlockedByOtherCar()) {
+          this.stuckTicks++;
+          // Cơ chế tự gỡ kẹt an toàn: nếu 2 xe chờ nhau quá 240 frames (4 giây) ở ngoài cổng, cho phép nhích lên
+          if (this.stuckTicks < 240) {
+            return;
+          }
+        } else {
+          this.stuckTicks = 0;
+        }
+
+        switch (this.state) {
+          case 'APPROACHING_GATE': {
+            // Kiểm tra xem cổng có đang bận xử lý xe khác hay không
+            // Tự động giải phóng GATE.activeCar nếu xe đó đã đi xa hoặc không còn hợp lệ
+            if (
+              GATE.activeCar &&
+              (GATE.activeCar.state === 'DONE' ||
+               GATE.activeCar.state === 'PARKED' ||
+               GATE.activeCar.state === 'HEADING_EXIT' ||
+               GATE.activeCar.x > 275)
+            ) {
+              GATE.activeCar = null;
+            }
+
+            const gateBusyWithPrevCar =
+              (GATE.activeCar && GATE.activeCar !== this) ||
+              GATE.isOpen ||
+              GATE.angle > 5;
+
+            if (this.x < 142) {
+              this.x = Math.min(142, this.x + this.speed);
+            }
+
+            if (this.x >= 142 && !gateBusyWithPrevCar) {
+              this.x = 142;
+              this.state = 'CHECKING_AT_GATE';
+              this.checkWaitTicks = 0;
+              GATE.activeCar = this;
+              onCarArriveAtGate(this);
+            }
+            break;
+          }
+
+          case 'CHECKING_AT_GATE': {
+            this.checkWaitTicks++;
+
+            // Khi dừng đủ ~0.65s (40 ticks) mà chưa có quyết định, gọi kiểm tra mở cổng
+            // Dùng >= 40 và lặp lại mỗi 30 ticks nếu cổng chưa mở để KHÔNG BAO GIỜ bị kẹt chết ở cổng
+            if (this.checkWaitTicks === 40 || (this.checkWaitTicks > 40 && this.checkWaitTicks % 35 === 0 && !this.targetSlot)) {
+              evaluateGateRuleForCar(this);
+            }
+
+            // Nếu đã được cấp ô đỗ, đảm bảo Barie luôn được lệnh mở
+            if (this.targetSlot && !GATE.isOpen) {
+              GATE.targetAngle = 90;
+              GATE.isOpen = true;
+            }
+
+            // Khi Barie đã mở lên (> 70 độ), xe bắt đầu chạy qua cổng
+            if (this.targetSlot && GATE.angle >= 70) {
+              this.state = 'PASSING_GATE';
+              pulseSingleTier(1, `Tầng 1 (Sensing): Xe ${this.plate} đi qua Barie vào ${this.targetSlot.name}`);
+            }
+            break;
+          }
+
+          case 'REJECTED_AT_GATE': {
+            // Bãi xe đã đầy -> Barie giữ đóng 0° -> Xe đánh lái rẽ phải xuống làn Bypass (y = 450)
+            this.checkWaitTicks++;
+            if (this.checkWaitTicks > 22) {
+              if (GATE.activeCar === this && this.y > 350) {
+                GATE.activeCar = null;
+              }
+              if (this.y < 450) {
+                this.y += 2.3;
+                this.x += 1.6;
+                this.angle = Math.atan2(2.3, 1.6);
+              } else {
+                this.y = 450;
+                this.angle = 0;
+                if (GATE.activeCar === this) GATE.activeCar = null;
+                this.state = 'HEADING_EXIT';
+              }
+            }
+            break;
+          }
+
+          case 'PASSING_GATE': {
+            const targetX = this.targetSlot.x + this.targetSlot.w / 2;
+            if (this.x < targetX) {
+              this.x = Math.min(targetX, this.x + this.speed * 1.15);
+              this.angle = 0;
+            } else {
+              this.x = targetX;
+              this.state = 'PARKING_IN_SLOT';
+            }
+
+            // Ngay khi đuôi xe (this.x - 35) vượt qua thanh chắn Barie (x = 220) -> Đóng Barie ngay
+            if (GATE.activeCar === this && this.x >= 272) {
+              GATE.activeCar = null;
+              closeBarrierAfterCarPassed(this);
+            }
+            break;
+          }
+
+          case 'PARKING_IN_SLOT': {
+            if (GATE.activeCar === this) {
+              GATE.activeCar = null;
+              closeBarrierAfterCarPassed(this);
+            }
+            const targetY = this.targetSlot.y + this.targetSlot.h / 2 + 4;
+            this.angle = -Math.PI / 2;
+            if (this.y > targetY) {
+              this.y = Math.max(targetY, this.y - this.speed);
+            } else {
+              this.y = targetY;
+              this.state = 'PARKED';
+              this.targetSlot.occupied = true;
+              this.targetSlot.car = this;
+              onCarParkedInSlot(this, this.targetSlot);
+            }
+            break;
+          }
+
+          case 'PARKED': {
+            this.parkTimer++;
+            if (this.parkTimer >= this.maxParkTime) {
+              this.leaveParkingSlot();
+            }
+            break;
+          }
+
+          case 'BACKING_OUT': {
+            // Lùi xe thẳng xuống làn ra (y = 392)
+            if (this.y < 392) {
+              this.y = Math.min(392, this.y + this.speed);
+              this.angle = -Math.PI / 2;
+            } else {
+              this.y = 392;
+              this.angle = 0;
+              this.state = 'HEADING_EXIT';
+            }
+            break;
+          }
+
+          case 'HEADING_EXIT': {
+            if (GATE.activeCar === this) GATE.activeCar = null;
+            this.x += this.speed * 1.35;
+            this.angle = 0;
+            if (this.x > canvas.width + 90) {
+              this.state = 'DONE';
+            }
+            break;
+          }
+        }
+
+        // Watchdog bảo vệ bổ sung: nếu xe đang ở trạng thái di chuyển mà toạ độ không đổi suốt 300 ticks (5s)
+        if (this.state !== 'PARKED' && Math.abs(this.x - prevX) < 0.01 && Math.abs(this.y - prevY) < 0.01) {
+          this.stuckTicks++;
+          if (this.stuckTicks > 300) {
+            if (this.state === 'CHECKING_AT_GATE') {
+              evaluateGateRuleForCar(this);
+            } else if (this.state === 'APPROACHING_GATE' && !GATE.isOpen) {
+              GATE.activeCar = null;
+            }
+            this.stuckTicks = 0;
+          }
+        }
+      }
+
+      draw(ctx) {
+        ctx.save();
+        ctx.translate(this.x, this.y);
+        ctx.rotate(this.angle);
+
+        // Đổ bóng xe
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+        ctx.beginPath();
+        ctx.roundRect(-34, -16, 68, 36, 8);
+        ctx.fill();
+
+        // Thân xe
+        ctx.fillStyle = this.color;
+        ctx.beginPath();
+        ctx.roundRect(-34, -18, 68, 36, 8);
+        ctx.fill();
+        ctx.strokeStyle = '#f8fafc';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+
+        // Mui xe & kính
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.roundRect(-14, -14, 30, 28, 5);
+        ctx.fill();
+
+        ctx.fillStyle = this.roofColor;
+        ctx.beginPath();
+        ctx.roundRect(-8, -12, 16, 24, 3);
+        ctx.fill();
+
+        // Đèn pha trước
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(30, -14, 4, 6);
+        ctx.fillRect(30, 8, 4, 6);
+
+        // Đèn hậu
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(-34, -14, 3, 6);
+        ctx.fillRect(-34, 8, 3, 6);
+
+        // Biển số xe
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 8.5px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(this.plate, 0, 3);
+
+        ctx.restore();
+      }
+    }
+
+    // =========================================================================
+    // 4. LOGIC CẢM BIẾN SIÊU ÂM, BARIE, MQTT, DASHBOARD & TELEGRAM BOT
+    // =========================================================================
+    function getFreeSlotsCount() {
+      return SLOTS.filter(s => !s.occupied).length;
+    }
+
+    // Cập nhật khoảng cách cảm biến siêu âm HC-SR04 mượt mà theo vị trí xe thực tế
+    function updateRealtimeSonarDistance() {
+      let minCm = 85;
+
+      cars.forEach(car => {
+        if (
+          car.state === 'APPROACHING_GATE' ||
+          car.state === 'CHECKING_AT_GATE' ||
+          car.state === 'REJECTED_AT_GATE' ||
+          (car.state === 'PASSING_GATE' && car.x < 240)
+        ) {
+          const frontX = car.x + 34;
+          if (frontX >= 10 && car.x <= 225) {
+            let cm;
+            if (car.state === 'CHECKING_AT_GATE') {
+              cm = 6;
+            } else if (car.state === 'REJECTED_AT_GATE') {
+              cm = Math.min(85, Math.round(6 + (car.y - 325) * 0.65));
+            } else if (car.state === 'PASSING_GATE') {
+              cm = Math.min(85, Math.round(6 + (car.x - 142) * 0.65));
+            } else {
+              const distPx = Math.max(0, 176 - frontX);
+              cm = Math.min(85, Math.max(6, Math.round(6 + distPx * 0.5)));
+            }
+            if (cm < minCm) minCm = cm;
+          }
+        }
+      });
+
+      if (minCm < 85) {
+        GATE.sonarDistance = minCm;
+      } else if (GATE.sonarDistance < 85) {
+        GATE.sonarDistance = Math.min(85, GATE.sonarDistance + 2);
+      }
+
+      GATE.carWaiting = GATE.sonarDistance <= 10;
+      updateGpioPinUI();
+    }
+
+    function onCarArriveAtGate(car) {
+      GATE.sonarDistance = 6;
+      GATE.carWaiting = true;
+      updateGpioPinUI();
+      pulseSingleTier(1, `Tầng 1 (Sensing): HC-SR04 phát hiện xe ${car.plate} cách 6cm (< 10cm)`);
+    }
+
+    function evaluateGateRuleForCar(car) {
+      const availableSlot = SLOTS.find(s => !s.occupied && !s.reserved);
+      const freeCount = getFreeSlotsCount();
+
+      if (availableSlot && freeCount > 0) {
+        availableSlot.reserved = true;
+        car.targetSlot = availableSlot;
+        openBarrierGate(`Mở Barie cho xe ${car.plate} vào ${availableSlot.name}`);
+      } else {
+        // BÃI ĐẦY (Fail-Safe): Giữ đóng Barie (0°), xe rẽ phải và bắn cảnh báo Telegram + sáng đèn Tầng 3 & Tầng 4
+        car.state = 'REJECTED_AT_GATE';
+        car.checkWaitTicks = 0;
+
+        pulseSingleTier(1, `Tầng 1 (Sensing): Xe ${car.plate} chờ tại cổng nhưng 3 cảm biến IR đều báo đầy`, 700);
+        setTimeout(() => pulseSingleTier(2, `Tầng 2 (Network): ESP32 gửi trạng thái free=0 lên Broker`, 700), 120);
+        setTimeout(() => pulseSingleTier(3, `Tầng 3 (Middleware): Rule Fail-safe khóa chặt Barie (0°)`, 800), 240);
+        setTimeout(() => {
+          pulseSingleTier(4, `Tầng 4 (Application): Cập nhật Dashboard & gửi cảnh báo Telegram Bot!`, 1100);
+          addTelegramMessage(
+            'CẢNH BÁO BÃI ĐẦY (FAIL-SAFE)',
+            `🚫 Bãi đã hết chỗ (0/3)! Xe ${car.plate} tại cổng (HC-SR04 = 6cm) bị từ chối mở Barie và đã rẽ phải sang làn thoát.`,
+            'alert'
+          );
+        }, 360);
+
+        logMqttPacket('DOWNLINK', 'parking/gate/command', '{"cmd":"LOCK_FAILSAFE","free":0}');
+      }
+    }
+
+    function openBarrierGate(reasonText) {
+      GATE.targetAngle = 90;
+      GATE.isOpen = true;
+      updateGpioPinUI();
+      updateDashboardUI();
+      pulseSingleTier(1, `Tầng 1 (Actuator): ${reasonText} (Servo SG90 quay 90°)`);
+
+      if (GATE.closeTimer) clearTimeout(GATE.closeTimer);
+      GATE.closeTimer = setTimeout(() => {
+        if (!GATE.activeCar) {
+          GATE.targetAngle = 0;
+          GATE.isOpen = false;
+          updateGpioPinUI();
+          updateDashboardUI();
+        }
+      }, 4200);
+    }
+
+    function closeBarrierAfterCarPassed(car) {
+      if (GATE.closeTimer) {
+        clearTimeout(GATE.closeTimer);
+        GATE.closeTimer = null;
+      }
+      GATE.targetAngle = 0;
+      GATE.isOpen = false;
+      updateGpioPinUI();
+      updateDashboardUI();
+      pulseSingleTier(1, `Tầng 1 (Actuator): Đuôi xe ${car.plate} đã qua cổng → Hạ Barie về 0°`);
+    }
+
+    function onCarParkedInSlot(car, slot) {
+      updateHardwareAndPublishMQTT(`Xe ${car.plate} đã đỗ vào ${slot.name} (IR GPIO ${slot.gpio} = HIGH)`);
+
+      if (getFreeSlotsCount() === 0) {
+        addTelegramMessage(
+          'THÔNG BÁO HẾT CHỖ TRỐNG',
+          `⚠️ Xe ${car.plate} vừa đỗ vào ${slot.name}. Bãi xe hiện đã ĐẦY (0/3 chỗ trống). Kích hoạt chế độ Fail-safe khóa cổng!`,
+          'warn'
+        );
+      }
+    }
+
+    function updateHardwareAndPublishMQTT(eventSummary) {
+      const s1 = SLOTS[0].occupied ? 1 : 0;
+      const s2 = SLOTS[1].occupied ? 1 : 0;
+      const s3 = SLOTS[2].occupied ? 1 : 0;
+      const free = 3 - (s1 + s2 + s3);
+
+      // 1. Cập nhật LCD 16x2
+      const lcdScreen = document.getElementById('lcdScreen');
+      const lcdRow0 = document.getElementById('lcdRow0');
+      const lcdRow1 = document.getElementById('lcdRow1');
+
+      if (free === 0) {
+        lcdScreen.classList.add('lcd-full');
+        lcdRow0.textContent = 'PARKING FULL! 0/3';
+      } else {
+        lcdScreen.classList.remove('lcd-full');
+        lcdRow0.textContent = `FREE SLOTS: ${free}/3 `;
+      }
+      lcdRow1.textContent = `S1:${s1 ? 'X' : 'O'}  S2:${s2 ? 'X' : 'O'}  S3:${s3 ? 'X' : 'O'}`;
+
+      // 2. Publish gói tin JSON MQTT
+      const payloadObj = { slot1: s1, slot2: s2, slot3: s3, free };
+      const payloadStr = JSON.stringify(payloadObj);
+      document.getElementById('mqttLatestPayload').textContent = payloadStr;
+      logMqttPacket('UPLINK', 'parking/status', payloadStr);
+
+      // 3. Cập nhật GPIO & Dashboard
+      updateGpioPinUI();
+      updateDashboardUI();
+
+      // 4. Kích hoạt hiệu ứng sáng đèn lan truyền qua đủ cả 4 tầng (1 -> 2 -> 3 -> 4)
+      triggerFull4TierCascade(eventSummary);
+    }
+
+    function updateGpioPinUI() {
+      SLOTS.forEach((s, idx) => {
+        const el = document.getElementById(`valIr${idx + 1}`);
+        if (s.occupied) {
+          el.textContent = 'HIGH (1)';
+          el.className = 'font-bold text-rose-400';
+        } else {
+          el.textContent = 'LOW (0)';
+          el.className = 'font-bold text-emerald-400';
+        }
+      });
+
+      const sonarText = `${GATE.sonarDistance} cm`;
+      const sonarEl = document.getElementById('valSonar');
+      const headerSonarEl = document.getElementById('headerSonarVal');
+      sonarEl.textContent = sonarText;
+      headerSonarEl.textContent = sonarText;
+
+      if (GATE.sonarDistance <= 10) {
+        sonarEl.className = 'font-bold text-rose-400 animate-pulse';
+      } else if (GATE.sonarDistance < 85) {
+        sonarEl.className = 'font-bold text-amber-300';
+      } else {
+        sonarEl.className = 'font-bold text-sky-400';
+      }
+
+      const servoText = GATE.isOpen ? '90° (MỞ)' : '0° (ĐÓNG)';
+      const servoEl = document.getElementById('valServo');
+      const headerServoEl = document.getElementById('headerServoVal');
+      servoEl.textContent = servoText;
+      headerServoEl.textContent = servoText;
+      servoEl.className = GATE.isOpen ? 'font-bold text-emerald-400' : 'font-bold text-amber-400';
+    }
+
+    function updateDashboardUI() {
+      const free = getFreeSlotsCount();
+      const freeNumEl = document.getElementById('dashFreeNumber');
+      const gaugeFill = document.getElementById('dashGaugeFill');
+      const modeBadge = document.getElementById('dashModeBadge');
+
+      freeNumEl.textContent = `${free} / 3`;
+      gaugeFill.style.width = `${(free / 3) * 100}%`;
+
+      if (free === 0) {
+        freeNumEl.className = 'text-2xl font-extrabold mono text-rose-500 my-0.5';
+        gaugeFill.className = 'h-full bg-rose-500 transition-all duration-300';
+        modeBadge.textContent = '🔒 FAIL-SAFE KHÓA CỔNG';
+        modeBadge.className = 'text-[11px] px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 font-bold animate-pulse';
+      } else if (free === 1) {
+        freeNumEl.className = 'text-2xl font-extrabold mono text-amber-400 my-0.5';
+        gaugeFill.className = 'h-full bg-amber-400 transition-all duration-300';
+        modeBadge.textContent = 'Sắp đầy (1/3)';
+        modeBadge.className = 'text-[11px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-semibold';
+      } else {
+        freeNumEl.className = 'text-2xl font-extrabold mono text-emerald-400 my-0.5';
+        gaugeFill.className = 'h-full bg-emerald-500 transition-all duration-300';
+        modeBadge.textContent = 'Tự động (Normal)';
+        modeBadge.className = 'text-[11px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-semibold';
+      }
+
+      const gateStateEl = document.getElementById('dashGateState');
+      if (GATE.isOpen) {
+        gateStateEl.textContent = 'ĐANG MỞ (90°)';
+        gateStateEl.className = 'text-xs font-bold mono text-emerald-400 mt-0.5';
+      } else {
+        gateStateEl.textContent = free === 0 ? 'KHÓA FAIL-SAFE (0°)' : 'ĐANG ĐÓNG (0°)';
+        gateStateEl.className = free === 0
+          ? 'text-xs font-bold mono text-rose-400 mt-0.5'
+          : 'text-xs font-bold mono text-amber-400 mt-0.5';
+      }
+
+      SLOTS.forEach((slot, idx) => {
+        const card = document.getElementById(`dashSlot${idx + 1}`);
+        const badge = document.getElementById(`dashSlot${idx + 1}Badge`);
+        if (slot.occupied) {
+          card.className = 'p-2 rounded-lg bg-rose-950/40 border border-rose-600/50 transition';
+          badge.className = 'mt-1 inline-block px-2 py-0.5 rounded text-[10px] font-bold bg-rose-500/20 text-rose-300';
+          badge.textContent = 'CÓ XE';
+        } else {
+          card.className = 'p-2 rounded-lg bg-emerald-950/30 border border-emerald-600/40 transition';
+          badge.className = 'mt-1 inline-block px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-300';
+          badge.textContent = 'TRỐNG';
+        }
+      });
+
+      // Bất cứ khi nào Dashboard cập nhật, làm sáng nhẹ Tầng 4 (Application)
+      pulseSingleTier(4, null, 650);
+    }
+
+    function addTelegramMessage(title, body, level = 'info') {
+      const feed = document.getElementById('telegramFeed');
+      const timeStr = new Date().toTimeString().split(' ')[0];
+      const item = document.createElement('div');
+
+      let borderCls = 'border-sky-800/60 bg-sky-950/30 text-slate-200';
+      let titleCls = 'text-sky-400';
+      if (level === 'alert') {
+        borderCls = 'border-rose-600/70 bg-rose-950/40 text-rose-100';
+        titleCls = 'text-rose-400';
+      } else if (level === 'warn') {
+        borderCls = 'border-amber-600/60 bg-amber-950/30 text-amber-100';
+        titleCls = 'text-amber-400';
+      }
+
+      item.className = `p-2 rounded-lg border ${borderCls} leading-snug`;
+      item.innerHTML = `
+        <div class="flex items-center justify-between text-[10px] mb-0.5">
+          <span class="font-bold ${titleCls}">${title}</span>
+          <span class="mono text-slate-400">${timeStr}</span>
+        </div>
+        <div class="text-[11px]">${body}</div>
+      `;
+      feed.prepend(item);
+
+      while (feed.children.length > 20) {
+        feed.removeChild(feed.lastChild);
+      }
+
+      // Khi Telegram Bot gửi tin nhắn, làm sáng Tầng 4 (Application)
+      pulseSingleTier(4, `Tầng 4 (Application): Telegram Bot vừa gửi thông báo "${title}"`, 950);
+    }
+
+    function logMqttPacket(direction, topic, payload) {
+      const feed = document.getElementById('mqttLogFeed');
+      const timeStr = new Date().toTimeString().split(' ')[0];
+      const row = document.createElement('div');
+
+      const isUp = direction === 'UPLINK';
+      row.className = 'p-1.5 rounded bg-slate-900/90 border border-slate-800/80 flex flex-col gap-0.5';
+      row.innerHTML = `
+        <div class="flex items-center justify-between text-[10px]">
+          <span class="font-bold ${isUp ? 'text-emerald-400' : 'text-purple-400'}">${isUp ? '▲ UPLINK' : '▼ DOWNLINK'} · ${topic}</span>
+          <span class="text-slate-500">${timeStr}</span>
+        </div>
+        <div class="text-slate-300 truncate">${payload}</div>
+      `;
+      feed.prepend(row);
+
+      while (feed.children.length > 25) {
+        feed.removeChild(feed.lastChild);
+      }
+    }
+
+    // =========================================================================
+    // 5. VẼ ĐỒ HỌA BÃI ĐỖ XE, BẢNG ĐIỆN TỬ LED & BARIE TRÊN CANVAS
+    // =========================================================================
+    function drawElectronicBillboard() {
+      const free = getFreeSlotsCount();
+      const s1 = SLOTS[0].occupied;
+      const s2 = SLOTS[1].occupied;
+      const s3 = SLOTS[2].occupied;
+      const isFull = free === 0;
+
+      const bx = 24;
+      const by = 45;
+      const bw = 265;
+      const bh = 152;
+
+      ctx.save();
+
+      // Chân trụ đỡ bảng LED
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(bx + 38, by + bh, 12, 42);
+      ctx.fillRect(bx + bw - 50, by + bh, 12, 42);
+
+      // Khung hộp bảng điện tử LED
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+      ctx.beginPath();
+      ctx.roundRect(bx + 4, by + 5, bw, bh, 10);
+      ctx.fill();
+
+      ctx.fillStyle = '#090d16';
+      ctx.beginPath();
+      ctx.roundRect(bx, by, bw, bh, 10);
+      ctx.fill();
+
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = isFull ? '#ef4444' : '#10b981';
+      ctx.stroke();
+
+      // Header bảng LED
+      ctx.fillStyle = isFull ? '#7f1d1d' : '#064e3b';
+      ctx.beginPath();
+      ctx.roundRect(bx + 5, by + 5, bw - 10, 25, 6);
+      ctx.fill();
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 11px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('⚡ BẢNG ĐIỆN TỬ THÔNG BÁO BÃI XE ⚡', bx + bw / 2, by + 22);
+
+      // Dòng trạng thái chính
+      const blink = Math.floor(Date.now() / 450) % 2 === 0;
+      if (isFull) {
+        ctx.fillStyle = blink ? '#f43f5e' : '#fb7185';
+        ctx.font = '800 19px Inter, sans-serif';
+        ctx.fillText('🚫 BÃI XE ĐÃ ĐẦY!', bx + bw / 2, by + 58);
+
+        ctx.fillStyle = '#fecdd3';
+        ctx.font = 'bold 11.5px "JetBrains Mono", monospace';
+        ctx.fillText('CHỖ TRỐNG: 0/3 (MỜI RẼ PHẢI)', bx + bw / 2, by + 79);
+      } else {
+        ctx.fillStyle = '#34d399';
+        ctx.font = '800 19px Inter, sans-serif';
+        ctx.fillText(`CÒN TRỐNG: ${free} / 3 CHỖ`, bx + bw / 2, by + 58);
+
+        ctx.fillStyle = '#a7f3d0';
+        ctx.font = 'bold 11px "JetBrains Mono", monospace';
+        ctx.fillText('MỜI XE TIẾN VÀO CỔNG KIỂM SOÁT', bx + bw / 2, by + 79);
+      }
+
+      // 3 Ô báo trạng thái trực tiếp trên bảng điện tử
+      const boxW = 74;
+      const boxH = 42;
+      const startX = bx + 13;
+      const startY = by + 95;
+      const gap = 8;
+
+      [
+        { label: 'Ô ĐỖ 1', occ: s1 },
+        { label: 'Ô ĐỖ 2', occ: s2 },
+        { label: 'Ô ĐỖ 3', occ: s3 }
+      ].forEach((item, idx) => {
+        const ix = startX + idx * (boxW + gap);
+        ctx.fillStyle = item.occ ? 'rgba(239, 68, 68, 0.22)' : 'rgba(16, 185, 129, 0.22)';
+        ctx.strokeStyle = item.occ ? '#ef4444' : '#10b981';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(ix, startY, boxW, boxH, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = 'bold 10px "JetBrains Mono", monospace';
+        ctx.fillText(item.label, ix + boxW / 2, startY + 16);
+
+        ctx.fillStyle = item.occ ? '#fca5a5' : '#6ee7b7';
+        ctx.font = 'bold 10.5px Inter, sans-serif';
+        ctx.fillText(item.occ ? 'ĐÃ CÓ XE' : 'CÒN TRỐNG', ix + boxW / 2, startY + 33);
+      });
+
+      ctx.restore();
+    }
+
+    function drawParkingLot() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // 1. Nền khuôn viên bãi đỗ
+      ctx.fillStyle = '#0b1324';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Thảm cỏ trên & dưới
+      ctx.fillStyle = '#064e3b';
+      ctx.fillRect(0, 0, canvas.width, 32);
+      ctx.fillRect(0, 488, canvas.width, 27);
+
+      // 2. Mặt đường nhựa chính của bãi xe mở rộng
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(0, 260, canvas.width, 165);
+      ctx.fillRect(325, 38, 505, 225);
+
+      // Làn đường nhánh rẽ phải khi bãi đầy (Bypass Lane)
+      ctx.fillStyle = '#162032';
+      ctx.fillRect(125, 422, canvas.width - 125, 66);
+
+      // Đảo phân làn giữa sân bãi và làn rẽ phải
+      ctx.fillStyle = '#334155';
+      ctx.beginPath();
+      ctx.roundRect(235, 415, 625, 12, 5);
+      ctx.fill();
+
+      ctx.fillStyle = '#f59e0b';
+      for (let x = 250; x < 840; x += 38) {
+        ctx.fillRect(x, 417, 18, 8);
+      }
+
+      // Vạch kẻ phân làn đường
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([16, 14]);
+      ctx.beginPath();
+      ctx.moveTo(235, 360);
+      ctx.lineTo(canvas.width, 360);
+      ctx.stroke();
+
+      // Đường dẫn hướng rẽ phải màu đỏ hồng khi cổng khóa
+      ctx.strokeStyle = '#f43f5e';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([7, 7]);
+      ctx.beginPath();
+      ctx.moveTo(155, 345);
+      ctx.lineTo(205, 452);
+      ctx.lineTo(canvas.width, 452);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Chữ chỉ dẫn trực quan trên mặt đường
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = 'bold 11px Inter, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('LÀN XE VÀO CỔNG ➔', 16, 286);
+      ctx.fillText('LÀN XE RỜI BÃI ➔', 645, 402);
+      ctx.fillStyle = '#fda4af';
+      ctx.fillText('↳ NGÃ RẼ PHẢI KHI BÃI ĐẦY (BYPASS LANE) ➔', 250, 460);
+
+      // Vạch dừng kiểm tra cảm biến trước cổng
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(182, 268);
+      ctx.lineTo(182, 355);
+      ctx.stroke();
+
+      // 3. Vẽ Bảng Điện Tử LED Thông Báo trên khu vực cổng
+      drawElectronicBillboard();
+
+      // 4. Vẽ 3 Ô Đỗ Xe + Cảm biến hồng ngoại IR
+      SLOTS.forEach(slot => {
+        ctx.fillStyle = slot.occupied ? 'rgba(239, 68, 68, 0.15)' : 'rgba(16, 185, 129, 0.10)';
+        ctx.fillRect(slot.x, slot.y, slot.w, slot.h);
+
+        ctx.strokeStyle = slot.occupied ? '#ef4444' : '#10b981';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(slot.x, slot.y + slot.h);
+        ctx.lineTo(slot.x, slot.y);
+        ctx.lineTo(slot.x + slot.w, slot.y);
+        ctx.lineTo(slot.x + slot.w, slot.y + slot.h);
+        ctx.stroke();
+
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = 'bold 14px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(slot.name, slot.x + slot.w / 2, slot.y + 26);
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '10.5px "JetBrains Mono", monospace';
+        ctx.fillText(`IR GPIO ${slot.gpio}`, slot.x + slot.w / 2, slot.y + 42);
+
+        // Đèn cảm biến IR
+        ctx.beginPath();
+        ctx.arc(slot.x + slot.w / 2, slot.y + 10, 6, 0, Math.PI * 2);
+        ctx.fillStyle = slot.occupied ? '#ef4444' : '#22c55e';
+        ctx.fill();
+      });
+
+      // 5. Vẽ Cảm biến siêu âm HC-SR04 tại cổng
+      ctx.fillStyle = '#0284c7';
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.roundRect(138, 215, 62, 34, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 9.5px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('HC-SR04', 169, 229);
+      ctx.fillStyle = '#bae6fd';
+      ctx.fillText(`${GATE.sonarDistance} cm`, 169, 242);
+
+      // Sóng siêu âm khi có xe tiến gần
+      if (GATE.sonarDistance < 40) {
+        ctx.strokeStyle = GATE.sonarDistance <= 10 ? 'rgba(244, 63, 94, 0.8)' : 'rgba(56, 189, 248, 0.65)';
+        ctx.lineWidth = 2;
+        for (let r = 10; r <= 30; r += 10) {
+          ctx.beginPath();
+          ctx.arc(169, 252, r, 0.2 * Math.PI, 0.8 * Math.PI);
+          ctx.stroke();
+        }
+      }
+
+      // 6. Vẽ tất cả xe ô tô
+      cars.forEach(car => car.draw(ctx));
+
+      // 7. Vẽ Trụ Servo SG90 & Thanh chắn Barie
+      GATE.angle += (GATE.targetAngle - GATE.angle) * 0.16;
+
+      ctx.save();
+      ctx.translate(GATE.x, GATE.y);
+
+      // Hộp động cơ Servo SG90
+      ctx.fillStyle = '#334155';
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-15, -22, 30, 32, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      // Góc quay thanh chắn: 0° = chắn dọc ngang đường, 90° = mở ngang lên trên
+      const rad = (-GATE.angle * Math.PI) / 180;
+      ctx.rotate(rad);
+
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.roundRect(-5, 0, 10, 92, 4);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      for (let y = 12; y < 84; y += 24) {
+        ctx.fillRect(-5, y, 10, 12);
+      }
+
+      ctx.beginPath();
+      ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
+      ctx.fillStyle = GATE.isOpen ? '#22c55e' : '#f59e0b';
+      ctx.fill();
+      ctx.restore();
+
+      ctx.fillStyle = GATE.isOpen ? '#4ade80' : '#fbbf24';
+      ctx.font = 'bold 10px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(`SERVO SG90 (${Math.round(GATE.angle)}°)`, GATE.x + 18, GATE.y - 28);
+      ctx.textAlign = 'left';
+    }
+
+    // =========================================================================
+    // 6. VÒNG LẶP ANIMATION CHÍNH (60 FPS) & ĐIỀU PHỐI TẦN SUẤT XE
+    // =========================================================================
+    function animateLoop() {
+      cars.forEach(car => car.update());
+      cars = cars.filter(car => car.state !== 'DONE');
+
+      updateRealtimeSonarDistance();
+
+      if (autoLoopEnabled) {
+        autoSpawnCooldown--;
+
+        const entryQueue = cars.filter(
+          c => c.x < 155 && (c.state === 'APPROACHING_GATE' || c.state === 'CHECKING_AT_GATE')
+        );
+
+        if (autoSpawnCooldown <= 0 && entryQueue.length < 2) {
+          const leftmostCar = cars
+            .filter(c => c.state === 'APPROACHING_GATE' || c.state === 'CHECKING_AT_GATE')
+            .reduce((minX, c) => Math.min(minX, c.x), 999);
+
+          const spawnX = leftmostCar < 50 ? leftmostCar - 115 : -65;
+          cars.push(new Vehicle(spawnX));
+
+          // Tỉ lệ nối đuôi ngẫu nhiên theo mức tần suất đã chọn
+          const cfg = SPAWN_FREQUENCIES[currentFreqMode];
+          if (Math.random() < cfg.tailChance && entryQueue.length === 0) {
+            cars.push(new Vehicle(spawnX - 120));
+            autoSpawnCooldown = getRandomSpawnTicks() + 140;
+          } else {
+            autoSpawnCooldown = getRandomSpawnTicks();
+          }
+        }
+
+        const secLeft = Math.max(0, autoSpawnCooldown / 60).toFixed(1);
+        document.getElementById('nextSpawnTimerText').textContent = `${secLeft}s`;
+      } else {
+        document.getElementById('nextSpawnTimerText').textContent = 'TẠM DỪNG';
+      }
+
+      drawParkingLot();
+      requestAnimationFrame(animateLoop);
+    }
+
+    // =========================================================================
+    // 7. CÁC NÚT TƯƠNG TÁC TRỰC TIẾP CHO BUỔI DEMO
+    // =========================================================================
+    function toggleAutoLoop() {
+      autoLoopEnabled = !autoLoopEnabled;
+      const dot = document.getElementById('loopDot');
+      const label = document.getElementById('loopLabel');
+      if (autoLoopEnabled) {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-ping';
+        label.textContent = 'Vòng lặp: BẬT';
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-slate-500';
+        label.textContent = 'Vòng lặp: TẮT';
+      }
+    }
+
+    function spawnCarManual() {
+      const leftmostCar = cars
+        .filter(c => c.state === 'APPROACHING_GATE' || c.state === 'CHECKING_AT_GATE')
+        .reduce((minX, c) => Math.min(minX, c.x), 999);
+
+      const spawnX = leftmostCar < 50 ? leftmostCar - 115 : -65;
+      cars.push(new Vehicle(spawnX));
+    }
+
+    function manualRemoteOpenGate() {
+      logMqttPacket('DOWNLINK', 'parking/gate/command', '{"cmd":"OPEN_EMERGENCY","source":"Dashboard"}');
+      pulseSingleTier(4, 'Tầng 4 (Application): Người quản trị bấm nút Mở Barie Khẩn Cấp', 700);
+      setTimeout(() => pulseSingleTier(3, 'Tầng 3 (Middleware): Node-RED chuyển lệnh xuống Broker', 700), 130);
+      setTimeout(() => pulseSingleTier(2, 'Tầng 2 (Network): ESP32 nhận lệnh từ topic parking/gate/command', 700), 260);
+      setTimeout(() => openBarrierGate('Lệnh mở Barie khẩn cấp từ Node-RED Dashboard'), 390);
+    }
+
+    function triggerFullLotScenario() {
+      cars = [];
+      GATE.activeCar = null;
+      SLOTS.forEach((slot, idx) => {
+        const c = new Vehicle();
+        c.x = slot.x + slot.w / 2;
+        c.y = slot.y + slot.h / 2 + 4;
+        c.angle = -Math.PI / 2;
+        c.state = 'PARKED';
+        c.targetSlot = slot;
+        c.maxParkTime = 950 + idx * 320;
+        slot.occupied = true;
+        slot.reserved = true;
+        slot.car = c;
+        cars.push(c);
+      });
+
+      GATE.targetAngle = 0;
+      GATE.isOpen = false;
+      updateHardwareAndPublishMQTT('Test kịch bản Bãi Đầy (3/3 ô đều có xe)');
+
+      addTelegramMessage(
+        'KỊCH BẢN TEST FAIL-SAFE',
+        '🔒 Đã lấp đầy 3/3 ô đỗ. Đang điều 1 xe tiến vào cổng để kiểm chứng khóa Barie & rẽ phải!',
+        'warn'
+      );
+
+      setTimeout(() => {
+        spawnCarManual();
+      }, 500);
+    }
+
+    function resetSimulation() {
+      cars = [];
+      SLOTS.forEach(s => {
+        s.occupied = false;
+        s.reserved = false;
+        s.car = null;
+      });
+      GATE.angle = 0;
+      GATE.targetAngle = 0;
+      GATE.isOpen = false;
+      GATE.carWaiting = false;
+      GATE.activeCar = null;
+      GATE.sonarDistance = 85;
+      updateHardwareAndPublishMQTT('Reset toàn bộ bãi xe về trạng thái trống (3/3)');
+      autoSpawnCooldown = 60;
+    }
+
+    // Click trực tiếp vào xe đang đỗ trong ô để cho xe rời bãi ngay
+    canvas.addEventListener('click', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / rect.width;
+      const scaleY = canvas.height / rect.height;
+      const mx = (e.clientX - rect.left) * scaleX;
+      const my = (e.clientY - rect.top) * scaleY;
+
+      for (const car of cars) {
+        if (car.state === 'PARKED') {
+          if (Math.hypot(mx - car.x, my - car.y) < 46) {
+            car.leaveParkingSlot();
+            break;
+          }
+        }
+      }
+    });
+
+    // Khởi tạo trạng thái ban đầu
+    updateHardwareAndPublishMQTT('Khởi động hệ thống Bãi Đỗ Xe Mini Thông Minh IoT');
+    addTelegramMessage(
+      'HỆ THỐNG KHỞI ĐỘNG THÀNH CÔNG',
+      '✅ Kết nối MQTT Broker & Node-RED hoàn tất. Bãi xe hiện trống 3/3 chỗ. Tần suất mặc định: Bình thường (8-12s).',
+      'info'
+    );
+    requestAnimationFrame(animateLoop);
+  </script>
+</body>
+</html>

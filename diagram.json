@@ -57,11 +57,61 @@
       "attrs": {}
     },
     {
+      "type": "wokwi-led",
+      "id": "led_slot1",
+      "top": 50,
+      "left": -60,
+      "attrs": {
+        "color": "red",
+        "label": "Slot 1"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led_slot2",
+      "top": 100,
+      "left": -60,
+      "attrs": {
+        "color": "red",
+        "label": "Slot 2"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led_slot3",
+      "top": 150,
+      "left": -60,
+      "attrs": {
+        "color": "red",
+        "label": "Slot 3"
+      }
+    },
+    {
       "type": "wokwi-buzzer",
       "id": "buzzer",
       "top": -50,
       "left": 200,
       "attrs": {}
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btn_car",
+      "top": 280,
+      "left": -30,
+      "attrs": {
+        "color": "green",
+        "label": "Xe Den"
+      }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btn_exit",
+      "top": 280,
+      "left": 40,
+      "attrs": {
+        "color": "yellow",
+        "label": "Xe Ra"
+      }
     }
   ],
   "connections": [
@@ -189,6 +239,66 @@
       "buzzer:1",
       "esp:GND.1",
       "black",
+      []
+    ],
+    [
+      "led_slot1:A",
+      "esp:D26",
+      "red",
+      []
+    ],
+    [
+      "led_slot1:C",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "led_slot2:A",
+      "esp:D32",
+      "red",
+      []
+    ],
+    [
+      "led_slot2:C",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "led_slot3:A",
+      "esp:D33",
+      "red",
+      []
+    ],
+    [
+      "led_slot3:C",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "btn_car:1.l",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "btn_car:2.l",
+      "esp:D23",
+      "green",
+      []
+    ],
+    [
+      "btn_exit:1.l",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "btn_exit:2.l",
+      "esp:D19",
+      "yellow",
       []
     ]
   ]

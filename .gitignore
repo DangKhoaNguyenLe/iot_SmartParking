@@ -3,3 +3,9 @@
 .vscode/c_cpp_properties.json
 .vscode/launch.json
 .vscode/ipch
+
+# Node-RED
+nodered/node_modules/
+nodered/*_cred.json
+nodered/.config*.json
+nodered/.npm/

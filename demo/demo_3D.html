@@ -1,0 +1,1682 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Demo Hệ Thống Bãi Đỗ Xe Mini Thông Minh IoT - Nhóm 19</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #0f172a;
+      color: #f8fafc;
+    }
+    .mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    /* LCD 16x2 Character Display Styling */
+    .lcd-screen {
+      background-color: #65a30d;
+      color: #1a2e05;
+      font-family: 'JetBrains Mono', monospace;
+      text-shadow: 0 1px 0 rgba(255,255,255,0.2);
+      box-shadow: inset 0 3px 8px rgba(0,0,0,0.45), 0 0 12px rgba(101, 163, 13, 0.35);
+      border: 6px solid #1e293b;
+      letter-spacing: 1.5px;
+    }
+    .lcd-full {
+      background-color: #ef4444 !important;
+      color: #450a0a !important;
+      box-shadow: inset 0 3px 8px rgba(0,0,0,0.45), 0 0 14px rgba(239, 68, 68, 0.45) !important;
+    }
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #1e293b; }
+    ::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #64748b; }
+
+    @keyframes shake {
+      0%, 100% { transform: translate(-50%, 0); }
+      25% { transform: translate(calc(-50% - 5px), 0); }
+      75% { transform: translate(calc(-50% + 5px), 0); }
+    }
+    .shake-alert {
+      animation: shake 0.4s ease-in-out 2;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between p-3 lg:p-5 select-none">
+
+  <!-- TOP HEADER -->
+  <header class="flex flex-wrap items-center justify-between gap-4 bg-slate-900/90 border border-slate-800 rounded-xl px-5 py-3 mb-4 shadow-lg">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-lg bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 text-lg font-bold">
+        P
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+        <div class="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-1 text-xs">
+          <span class="text-slate-400 px-2 font-medium">Tần suất xe:</span>
+          <button id="freqLowBtn" onclick="setSpawnFrequency('low')" class="px-2.5 py-1 rounded-md text-slate-300 hover:text-white transition font-medium cursor-pointer">
+            Thấp (12-16s)
+          </button>
+          <button id="freqNormalBtn" onclick="setSpawnFrequency('normal')" class="px-2.5 py-1 rounded-md bg-emerald-600 text-white font-semibold shadow transition cursor-pointer">
+            Bình thường (8-12s)
+          </button>
+          <button id="freqHighBtn" onclick="setSpawnFrequency('high')" class="px-2.5 py-1 rounded-md text-slate-300 hover:text-white transition font-medium cursor-pointer">
+            Cao (5-7s)
+          </button>
+        </div>
+
+        <button id="btnAutoLoop" onclick="toggleAutoLoop()" class="flex items-center gap-2 px-3.5 py-2 rounded-lg font-semibold text-xs bg-emerald-600 hover:bg-emerald-500 text-white shadow transition cursor-pointer">
+          <i id="iconAutoLoop" class="fa-solid fa-rotate fa-spin"></i>
+          <span id="txtAutoLoop">Vòng lặp: BẬT</span>
+        </button>
+
+        <button onclick="spawnCarManual()" class="flex items-center gap-1.5 px-3 py-2 rounded-lg font-medium text-xs bg-blue-600 hover:bg-blue-500 text-white transition cursor-pointer">
+          <i class="fa-solid fa-car-side"></i> + Gọi xe
+        </button>
+
+        <button onclick="fillAllSlotsScenario()" class="flex items-center gap-1.5 px-3 py-2 rounded-lg font-medium text-xs bg-amber-600 hover:bg-amber-500 text-white transition cursor-pointer" title="Lấp đầy 3 ô để test Fail-safe">
+          <i class="fa-solid fa-shield-halved"></i> Test Bãi Đầy
+        </button>
+
+        <button onclick="resetSimulation()" class="flex items-center gap-1.5 px-3 py-2 rounded-lg font-medium text-xs bg-slate-700 hover:bg-slate-600 text-slate-200 transition cursor-pointer">
+          <i class="fa-solid fa-rotate-left"></i> Reset
+        </button>
+      </div>
+  </header>
+
+  <!-- MAIN CONTENT GRID -->
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 flex-grow items-stretch">
+
+    <!-- LEFT COLUMN: 3D WEBGL PARKING LOT + SENSING/ACTUATOR (7 COLS) -->
+    <div class="lg:col-span-7 flex flex-col gap-4 justify-between">
+      
+      <!-- 3D Viewport Card -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col shadow-xl relative overflow-hidden">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+            <h2 class="text-sm font-bold uppercase tracking-wider text-slate-200">Tầng 1: Không Gian 3D Bãi Đỗ Xe Vật Lý (Three.js WebGL)</h2>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5 text-xs">
+            <button onclick="setCameraView('iso')" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] cursor-pointer transition">
+              <i class="fa-solid fa-cube text-emerald-400 mr-1"></i>Góc 3D Chuẩn
+            </button>
+            <button onclick="setCameraView('gate')" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] cursor-pointer transition">
+              <i class="fa-solid fa-road-barrier text-amber-400 mr-1"></i>Cận Cảnh Cổng
+            </button>
+            <button onclick="setCameraView('top')" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] cursor-pointer transition">
+              <i class="fa-solid fa-arrows-to-dot text-sky-400 mr-1"></i>Nhìn Từ Trên
+            </button>
+          </div>
+        </div>
+
+        <!-- 3D WebGL Container -->
+        <div id="threeContainer" class="relative w-full aspect-[16/9.6] bg-slate-950 rounded-lg border border-slate-800 overflow-hidden shadow-inner cursor-grab active:cursor-grabbing">
+          <div class="absolute bottom-2.5 right-3 z-10 pointer-events-none bg-slate-950/75 border border-slate-800 px-2.5 py-1 rounded text-[11px] text-slate-300 backdrop-blur">
+            <i class="fa-solid fa-mouse text-sky-400 mr-1"></i>Xoay 3D: Chuột trái · Zoom: Con lăn · Click vào xe đang đỗ để cho xe ra
+          </div>
+        </div>
+
+        <!-- Physical Layer Hardware Bar: LCD I2C 16x2 + GPIO Status -->
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-3 mt-3 pt-3 border-t border-slate-800/80 items-center">
+          <!-- LCD 16x2 -->
+          <div class="md:col-span-5 flex flex-col">
+            <div class="flex items-center justify-between text-[11px] text-slate-400 mb-1">
+              <span class="font-semibold text-slate-300"><i class="fa-solid fa-microchip text-emerald-400 mr-1"></i>Màn hình LCD I2C 16×2 (Tại cổng)</span>
+              <span class="mono text-[10px]">SDA:21 · SCL:22</span>
+            </div>
+            <div id="lcdScreenBox" class="lcd-screen rounded-lg px-3.5 py-2 text-sm font-bold leading-snug select-all transition-colors duration-300">
+              <div id="lcdLine1">SLOT: 1:O 2:O 3:O</div>
+              <div id="lcdLine2">TRONG: 3/3  [OK]</div>
+            </div>
+          </div>
+
+          <!-- GPIO Pinout Live Matrix -->
+          <div class="md:col-span-7 flex flex-col">
+            <div class="flex items-center justify-between text-[11px] text-slate-400 mb-1">
+              <span class="font-semibold text-slate-300"><i class="fa-solid fa-plug text-sky-400 mr-1"></i>Trạng thái Chân GPIO ESP32 (Realtime)</span>
+              <span class="text-[10px] text-emerald-400">5V / GND Common</span>
+            </div>
+            <div class="grid grid-cols-5 gap-1.5 text-center mono text-[11px]">
+              <div id="gpioIR1" class="bg-slate-800/90 border border-slate-700 rounded p-1.5">
+                <div class="text-[9px] text-slate-400">IR Ô 1 (G34)</div>
+                <div class="font-bold text-emerald-400 mt-0.5">HIGH (0)</div>
+              </div>
+              <div id="gpioIR2" class="bg-slate-800/90 border border-slate-700 rounded p-1.5">
+                <div class="text-[9px] text-slate-400">IR Ô 2 (G35)</div>
+                <div class="font-bold text-emerald-400 mt-0.5">HIGH (0)</div>
+              </div>
+              <div id="gpioIR3" class="bg-slate-800/90 border border-slate-700 rounded p-1.5">
+                <div class="text-[9px] text-slate-400">IR Ô 3 (G32)</div>
+                <div class="font-bold text-emerald-400 mt-0.5">HIGH (0)</div>
+              </div>
+              <div id="gpioSonar" class="bg-slate-800/90 border border-slate-700 rounded p-1.5">
+                <div class="text-[9px] text-slate-400">HC-SR04 (26/27)</div>
+                <div id="valSonar" class="font-bold text-sky-400 mt-0.5">85 cm</div>
+              </div>
+              <div id="gpioServo" class="bg-slate-800/90 border border-slate-700 rounded p-1.5">
+                <div class="text-[9px] text-slate-400">Servo (G25)</div>
+                <div id="valServo" class="font-bold text-amber-400 mt-0.5">0° (ĐÓNG)</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4-LAYER IOT ARCHITECTURE PIPELINE VISUALIZER -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 shadow-xl">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300">
+            <i class="fa-solid fa-layer-group text-purple-400 mr-1.5"></i>Luồng Kiến Trúc IoT 4 Tầng: <span id="activeEventTitle" class="text-emerald-400 font-semibold normal-case ml-1">Đang giám sát thời gian thực</span>
+          </h3>
+          <span id="activeEventDesc" class="mono text-[11px] text-slate-400">Chu kỳ Publish: 2000ms</span>
+        </div>
+
+        <div class="grid grid-cols-4 gap-2 relative">
+          <!-- Tier 1 -->
+          <div id="tierCard1" class="border border-slate-700 bg-slate-800/60 rounded-lg p-2.5 transition-all duration-300">
+            <div class="flex items-center justify-between text-xs font-bold text-emerald-400 mb-1">
+              <span>1. SENSING</span>
+              <i class="fa-solid fa-wave-square"></i>
+            </div>
+            <p class="text-[11px] text-slate-300 leading-tight">IR ×3 · HC-SR04 · Servo SG90 · LCD 16×2</p>
+          </div>
+
+          <!-- Tier 2 -->
+          <div id="tierCard2" class="border border-slate-700 bg-slate-800/60 rounded-lg p-2.5 transition-all duration-300">
+            <div class="flex items-center justify-between text-xs font-bold text-sky-400 mb-1">
+              <span>2. NETWORK</span>
+              <i class="fa-solid fa-wifi"></i>
+            </div>
+            <p class="text-[11px] text-slate-300 leading-tight">ESP32 Wi-Fi · Đóng gói JSON · MQTT Client</p>
+          </div>
+
+          <!-- Tier 3 -->
+          <div id="tierCard3" class="border border-slate-700 bg-slate-800/60 rounded-lg p-2.5 transition-all duration-300">
+            <div class="flex items-center justify-between text-xs font-bold text-purple-400 mb-1">
+              <span>3. MIDDLEWARE</span>
+              <i class="fa-solid fa-diagram-project"></i>
+            </div>
+            <p class="text-[11px] text-slate-300 leading-tight">Mosquitto Broker · Node-RED Flow & Rule</p>
+          </div>
+
+          <!-- Tier 4 -->
+          <div id="tierCard4" class="border border-slate-700 bg-slate-800/60 rounded-lg p-2.5 transition-all duration-300">
+            <div class="flex items-center justify-between text-xs font-bold text-amber-400 mb-1">
+              <span>4. APPLICATION</span>
+              <i class="fa-solid fa-gauge-high"></i>
+            </div>
+            <p class="text-[11px] text-slate-300 leading-tight">Node-RED Dashboard · Cảnh báo Telegram</p>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- RIGHT COLUMN: NODE-RED DASHBOARD + TELEGRAM BOT + MQTT INSPECTOR (5 COLS) -->
+    <div class="lg:col-span-5 flex flex-col gap-4">
+
+      <!-- TIER 4: NODE-RED DASHBOARD UI -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 shadow-xl">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-2.5 mb-3">
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 text-[10px] font-bold uppercase rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">Tầng 4 · Application</span>
+            <h2 class="text-sm font-bold text-white">Node-RED Dashboard Giám Sát Realtime</h2>
+          </div>
+          <span class="flex items-center gap-1.5 text-xs text-emerald-400 mono">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>Connected
+          </span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
+          <!-- Gauge Display -->
+          <div class="sm:col-span-5 bg-slate-950/80 border border-slate-800 rounded-xl p-3 flex flex-col items-center justify-center">
+            <span class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Chỗ Trống Hiện Tại</span>
+            <div class="relative w-32 h-20 mt-2 flex items-end justify-center overflow-hidden">
+              <svg viewBox="0 0 100 55" class="w-full h-full">
+                <path d="M 10 50 A 40 40 0 0 1 90 50" fill="none" stroke="#1e293b" stroke-width="10" stroke-linecap="round"/>
+                <path id="gaugeArc" d="M 10 50 A 40 40 0 0 1 90 50" fill="none" stroke="#10b981" stroke-width="10" stroke-linecap="round" stroke-dasharray="126" stroke-dashoffset="0" class="transition-all duration-500"/>
+              </svg>
+              <div id="gaugeText" class="absolute bottom-0 text-2xl font-extrabold mono text-emerald-400">3 / 3</div>
+            </div>
+            <span id="parkingStatusBadge" class="mt-2 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+              CÒN CHỖ TRỐNG
+            </span>
+          </div>
+
+          <!-- 3 Slots LED Indicators + Gate Control -->
+          <div class="sm:col-span-7 flex flex-col gap-2.5">
+            <div class="grid grid-cols-3 gap-2">
+              <!-- Slot 1 Card -->
+              <div id="dashSlot1" class="bg-slate-950/90 border border-emerald-500/40 rounded-lg p-2.5 text-center transition">
+                <div class="text-xs font-bold text-slate-300">Ô ĐỖ 1</div>
+                <div id="ledSlot1" class="w-3.5 h-3.5 rounded-full bg-emerald-400 mx-auto my-1.5 shadow-[0_0_10px_#10b981]"></div>
+                <div id="txtSlot1" class="text-[11px] font-semibold text-emerald-400">Trống</div>
+              </div>
+              <!-- Slot 2 Card -->
+              <div id="dashSlot2" class="bg-slate-950/90 border border-emerald-500/40 rounded-lg p-2.5 text-center transition">
+                <div class="text-xs font-bold text-slate-300">Ô ĐỖ 2</div>
+                <div id="ledSlot2" class="w-3.5 h-3.5 rounded-full bg-emerald-400 mx-auto my-1.5 shadow-[0_0_10px_#10b981]"></div>
+                <div id="txtSlot2" class="text-[11px] font-semibold text-emerald-400">Trống</div>
+              </div>
+              <!-- Slot 3 Card -->
+              <div id="dashSlot3" class="bg-slate-950/90 border border-emerald-500/40 rounded-lg p-2.5 text-center transition">
+                <div class="text-xs font-bold text-slate-300">Ô ĐỖ 3</div>
+                <div id="ledSlot3" class="w-3.5 h-3.5 rounded-full bg-emerald-400 mx-auto my-1.5 shadow-[0_0_10px_#10b981]"></div>
+                <div id="txtSlot3" class="text-[11px] font-semibold text-emerald-400">Trống</div>
+              </div>
+            </div>
+
+            <!-- Barie Status & Downlink Emergency Control -->
+            <div class="bg-slate-950/90 border border-slate-800 rounded-lg p-2.5 flex items-center justify-between">
+              <div>
+                <div class="text-[10px] uppercase text-slate-400 font-semibold">Trạng thái Barie</div>
+                <div id="dashGateState" class="text-xs font-bold text-amber-400 mono">ĐÓNG (CLOSED)</div>
+              </div>
+              <button onclick="triggerDownlinkEmergencyGate()" class="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-semibold text-xs transition shadow cursor-pointer flex items-center gap-1.5">
+                <i class="fa-solid fa-bolt"></i> Mở Barie Khẩn Cấp
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TELEGRAM BOT NOTIFICATION & NODE-RED RULE ENGINE -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 shadow-xl flex-1 flex flex-col min-h-[185px]">
+        <div class="flex items-center justify-between mb-2">
+          <div class="flex items-center gap-2">
+            <i class="fa-brands fa-telegram text-sky-400 text-lg"></i>
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-200">Telegram Bot Alert & Node-RED Rule Log</h3>
+          </div>
+          <span class="text-[11px] text-slate-400 mono">Bot: @SmartParkingNhom19_Bot</span>
+        </div>
+
+        <div id="telegramFeed" class="flex-1 overflow-y-auto bg-slate-950 border border-slate-800/90 rounded-lg p-2.5 space-y-2 text-xs max-h-[190px]">
+          <div class="bg-sky-950/40 border border-sky-800/50 rounded-lg p-2 text-slate-200">
+            <div class="flex justify-between text-[10px] text-sky-400 font-bold mb-0.5">
+              <span>SYSTEM BOT</span>
+              <span>Khởi động 3D</span>
+            </div>
+            <div>Hệ thống Bãi đỗ xe thông minh 3D Nhóm 19 đã sẵn sàng. Đang giám sát 3 ô đỗ qua MQTT.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TIER 2 & 3: MQTT BROKER STREAM (MOSQUITTO) -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 shadow-xl flex-1 flex flex-col min-h-[195px]">
+        <div class="flex items-center justify-between mb-2">
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 text-[10px] font-bold uppercase rounded bg-purple-500/20 text-purple-300 border border-purple-500/30">Mosquitto Broker</span>
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-200">Luồng Bản Tin MQTT (JSON Payload)</h3>
+          </div>
+          <div class="flex gap-1.5 text-[10px] mono">
+            <span class="px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-700/50">▲ parking/status</span>
+            <span class="px-1.5 py-0.5 rounded bg-purple-950 text-purple-300 border border-purple-700/50">▼ parking/gate/command</span>
+          </div>
+        </div>
+
+        <!-- Latest JSON Snapshot -->
+        <div class="bg-slate-950 border border-slate-800 rounded-lg p-2.5 mb-2 mono text-xs flex items-center justify-between">
+          <span class="text-slate-400 text-[11px]">Payload mới nhất:</span>
+          <code id="latestJsonCode" class="text-emerald-400 font-semibold">{"slot1":0, "slot2":0, "slot3":0, "free":3}</code>
+        </div>
+
+        <!-- Console Log Stream -->
+        <div id="mqttLogContainer" class="flex-1 overflow-y-auto bg-slate-950/90 border border-slate-800 rounded-lg p-2 mono text-[11px] space-y-1 text-slate-300 max-h-[160px]">
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- FOOTER -->
+  <footer class="mt-4 bg-slate-900/90 border border-slate-800 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+    <div>
+      <strong class="text-slate-200">Mô phỏng 3D Tương tác:</strong> Dùng chuột xoay góc nhìn 3D · Xe tự động đến cổng → HC-SR04 đo khoảng cách thực tế (85cm giảm về 6cm) → Mở thanh chắn Barie 3D &amp; đóng ngay khi đuôi xe qua khỏi → Bảng LED 3D trên cổng báo trạng thái &amp; phân luồng rẽ phải khi đầy.
+    </div>
+    <span class="mono text-[11px] text-emerald-400">Nhóm 19: Nguyễn Tiến Đạt · Nguyễn Lê Đăng Khoa · Hoàng Đức Tú</span>
+  </footer>
+
+  <script>
+    // =========================================================================
+    // 1. CẤU HÌNH HỆ THỐNG LOGIC (TỌA ĐỘ 2D LOGIC MAPPING SANG KHÔNG GIAN 3D)
+    // =========================================================================
+    const LOGICAL_WIDTH = 840;
+    const LOGICAL_HEIGHT = 525;
+
+    // Hàm chuyển đổi tọa độ 2D logic (x: 0..840, y: 0..525) sang tọa độ thế giới 3D (Three.js)
+    const WORLD_SCALE = 0.1;
+    function to3DX(lx) { return (lx - 420) * WORLD_SCALE; }
+    function to3DZ(ly) { return (ly - 265) * WORLD_SCALE; }
+
+    const SLOTS = [
+      { id: 1, name: 'Ô 1', gpio: 34, x: 330, y: 50,  w: 125, h: 165, occupied: false, reserved: false, car: null, ledMesh: null, borderMesh: null },
+      { id: 2, name: 'Ô 2', gpio: 35, x: 495, y: 50,  w: 125, h: 165, occupied: false, reserved: false, car: null, ledMesh: null, borderMesh: null },
+      { id: 3, name: 'Ô 3', gpio: 32, x: 660, y: 50,  w: 125, h: 165, occupied: false, reserved: false, car: null, ledMesh: null, borderMesh: null }
+    ];
+
+    const GATE = {
+      x: 235,
+      y: 270,
+      angle: 0,           // 0: Đóng hạ ngang mặt đường, 90: Mở dựng thẳng đứng 90 độ lên trời
+      targetAngle: 0,
+      isOpen: false,
+      closeTimer: null,
+      sonarDistance: 85,
+      carWaiting: false,
+      activeCar: null
+    };
+
+    const CAR_COLORS = [
+      { body: 0x3b82f6, roof: 0x1d4ed8, hex: '#3b82f6' },
+      { body: 0x10b981, roof: 0x047857, hex: '#10b981' },
+      { body: 0xf59e0b, roof: 0xb45309, hex: '#f59e0b' },
+      { body: 0xec4899, roof: 0xbe185d, hex: '#ec4899' },
+      { body: 0x8b5cf6, roof: 0x5b21b6, hex: '#8b5cf6' },
+      { body: 0x06b6d4, roof: 0x0e7490, hex: '#06b6d4' }
+    ];
+
+    let cars = [];
+    let carIdCounter = 1;
+    let autoLoopEnabled = true;
+    let fullAlertSent = false;
+
+    // 3 mức tần suất xe xuất hiện
+    const SPAWN_FREQUENCIES = {
+      low:    { minTicks: 720, maxTicks: 960, tailChance: 0.15 },
+      normal: { minTicks: 480, maxTicks: 720, tailChance: 0.25 },
+      high:   { minTicks: 300, maxTicks: 440, tailChance: 0.35 }
+    };
+    let currentFreqMode = 'normal';
+    let autoSpawnCooldown = 90;
+
+    function getRandomSpawnTicks() {
+      const cfg = SPAWN_FREQUENCIES[currentFreqMode];
+      return cfg.minTicks + Math.floor(Math.random() * (cfg.maxTicks - cfg.minTicks));
+    }
+
+    function setSpawnFrequency(mode) {
+      currentFreqMode = mode;
+      const ids = { low: 'freqLowBtn', normal: 'freqNormalBtn', high: 'freqHighBtn' };
+      ['low', 'normal', 'high'].forEach(m => {
+        const btn = document.getElementById(ids[m]);
+        if (m === mode) {
+          btn.className = 'px-2.5 py-1 rounded-md bg-emerald-600 text-white font-semibold shadow transition cursor-pointer';
+        } else {
+          btn.className = 'px-2.5 py-1 rounded-md text-slate-300 hover:text-white transition font-medium cursor-pointer';
+        }
+      });
+      autoSpawnCooldown = Math.min(autoSpawnCooldown, getRandomSpawnTicks());
+    }
+
+    // =========================================================================
+    // 2. KHỞI TẠO KHÔNG GIAN 3D VỚI THREE.JS (SCENE, CAMERA, LIGHTS, MODELS)
+    // =========================================================================
+    const container = document.getElementById('threeContainer');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x090f1d);
+    scene.fog = new THREE.FogExp2(0x090f1d, 0.0065);
+
+    const camera = new THREE.PerspectiveCamera(42, container.clientWidth / container.clientHeight, 0.5, 500);
+    camera.position.set(-14, 46, 48);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(container.clientWidth, container.clientHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.maxPolarAngle = Math.PI / 2 - 0.04;
+    controls.minDistance = 15;
+    controls.maxDistance = 110;
+    controls.target.set(2, 0, 2);
+
+    function setCameraView(preset) {
+      if (preset === 'iso') {
+        camera.position.set(-14, 46, 48);
+        controls.target.set(2, 0, 2);
+      } else if (preset === 'gate') {
+        camera.position.set(-34, 16, 22);
+        controls.target.set(-16, 4, 6);
+      } else if (preset === 'top') {
+        camera.position.set(0, 72, 0.1);
+        controls.target.set(0, 0, 0);
+      }
+      controls.update();
+    }
+
+    // Hệ thống ánh sáng 3D
+    const ambientLight = new THREE.AmbientLight(0xdbeafe, 0.65);
+    scene.add(ambientLight);
+
+    const dirLight = new THREE.DirectionalLight(0xffffff, 0.95);
+    dirLight.position.set(-25, 55, 35);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.width = 2048;
+    dirLight.shadow.mapSize.height = 2048;
+    dirLight.shadow.camera.near = 5;
+    dirLight.shadow.camera.far = 140;
+    const d = 55;
+    dirLight.shadow.camera.left = -d;
+    dirLight.shadow.camera.right = d;
+    dirLight.shadow.camera.top = d;
+    dirLight.shadow.camera.bottom = -d;
+    scene.add(dirLight);
+
+    // Mặt nền cỏ & mặt đường nhựa 3D
+    const groundGeo = new THREE.PlaneGeometry(160, 110);
+    const groundMat = new THREE.MeshLambertMaterial({ color: 0x063729 });
+    const groundMesh = new THREE.Mesh(groundGeo, groundMat);
+    groundMesh.rotation.x = -Math.PI / 2;
+    groundMesh.position.y = -0.1;
+    groundMesh.receiveShadow = true;
+    scene.add(groundMesh);
+
+    // Canvas động tạo mặt đường nhựa + vạch kẻ phân làn + chỉ dẫn
+    const roadCanvas = document.createElement('canvas');
+    roadCanvas.width = 1680;
+    roadCanvas.height = 1050;
+    const rCtx = roadCanvas.getContext('2d');
+
+    function renderRoadSurfaceTexture() {
+      rCtx.fillStyle = '#073b2c';
+      rCtx.fillRect(0, 0, 1680, 1050);
+
+      rCtx.save();
+      rCtx.scale(2, 2);
+
+      // Làn đường nhựa chính & sân đỗ
+      rCtx.fillStyle = '#1e293b';
+      rCtx.fillRect(0, 275, 840, 215);
+      rCtx.fillRect(305, 32, 505, 250);
+
+      // Đảo phân cách nổi giữa sân bãi và làn rẽ phải
+      rCtx.fillStyle = '#334155';
+      rCtx.fillRect(245, 420, 595, 10);
+      rCtx.fillStyle = '#f59e0b';
+      for (let x = 255; x < 825; x += 36) {
+        rCtx.fillRect(x, 421, 18, 8);
+      }
+
+      // Vạch kẻ phân làn đứt đoạn
+      rCtx.strokeStyle = '#64748b';
+      rCtx.lineWidth = 2.5;
+      rCtx.setLineDash([18, 14]);
+      rCtx.beginPath();
+      rCtx.moveTo(240, 368);
+      rCtx.lineTo(840, 368);
+      rCtx.stroke();
+
+      // Vạch dẫn hướng ngã rẽ phải (Bypass Lane)
+      rCtx.strokeStyle = '#f43f5e';
+      rCtx.lineWidth = 3;
+      rCtx.setLineDash([7, 7]);
+      rCtx.beginPath();
+      rCtx.moveTo(155, 345);
+      rCtx.lineTo(210, 455);
+      rCtx.lineTo(840, 455);
+      rCtx.stroke();
+      rCtx.setLineDash([]);
+
+      // Vạch dừng kiểm tra tại cổng
+      rCtx.strokeStyle = '#facc15';
+      rCtx.lineWidth = 4;
+      rCtx.beginPath();
+      rCtx.moveTo(192, 280);
+      rCtx.lineTo(192, 368);
+      rCtx.stroke();
+
+      // Chữ chỉ dẫn trên mặt đường
+      rCtx.fillStyle = '#94a3b8';
+      rCtx.font = 'bold 12px Inter, sans-serif';
+      rCtx.fillText('LÀN XE VÀO CỔNG ➔', 18, 298);
+      rCtx.fillText('LÀN XE RỜI BÃI ➔', 640, 405);
+      rCtx.fillStyle = '#fda4af';
+      rCtx.fillText('↳ NGÃ RẼ PHẢI KHI BÃI ĐẦY (BYPASS LANE) ➔', 255, 474);
+
+      // Nhãn P1, P2, P3 trong từng ô
+      SLOTS.forEach(s => {
+        rCtx.fillStyle = '#475569';
+        rCtx.font = 'bold 20px "JetBrains Mono", monospace';
+        rCtx.textAlign = 'center';
+        rCtx.fillText(`P${s.id}`, s.x + s.w / 2, s.y + s.h - 22);
+      });
+
+      rCtx.restore();
+    }
+    renderRoadSurfaceTexture();
+
+    const roadTexture = new THREE.CanvasTexture(roadCanvas);
+    roadTexture.anisotropy = 4;
+    const lotPlaneGeo = new THREE.PlaneGeometry(LOGICAL_WIDTH * WORLD_SCALE, LOGICAL_HEIGHT * WORLD_SCALE);
+    const lotPlaneMat = new THREE.MeshLambertMaterial({ map: roadTexture });
+    const lotPlaneMesh = new THREE.Mesh(lotPlaneGeo, lotPlaneMat);
+    lotPlaneMesh.rotation.x = -Math.PI / 2;
+    lotPlaneMesh.receiveShadow = true;
+    scene.add(lotPlaneMesh);
+
+    // Đảo phân cách 3D nổi
+    const islandGeo = new THREE.BoxGeometry(59.5, 0.45, 1.0);
+    const islandMat = new THREE.MeshLambertMaterial({ color: 0xf59e0b });
+    const islandMesh = new THREE.Mesh(islandGeo, islandMat);
+    islandMesh.position.set(to3DX(245 + 297.5), 0.22, to3DZ(425));
+    islandMesh.castShadow = true;
+    islandMesh.receiveShadow = true;
+    scene.add(islandMesh);
+
+    // Xây dựng 3 Ô Đỗ Xe 3D + Trụ Cảm Biến Hồng Ngoại IR
+    SLOTS.forEach(slot => {
+      const cx = to3DX(slot.x + slot.w / 2);
+      const cz = to3DZ(slot.y + slot.h / 2);
+      const sw = slot.w * WORLD_SCALE;
+      const sh = slot.h * WORLD_SCALE;
+
+      // Tấm nền phát sáng nhẹ trong từng ô đỗ
+      const padGeo = new THREE.PlaneGeometry(sw - 0.6, sh - 0.6);
+      const padMat = new THREE.MeshBasicMaterial({
+        color: 0x10b981,
+        transparent: true,
+        opacity: 0.18
+      });
+      const padMesh = new THREE.Mesh(padGeo, padMat);
+      padMesh.rotation.x = -Math.PI / 2;
+      padMesh.position.set(cx, 0.03, cz);
+      scene.add(padMesh);
+      slot.borderMesh = padMesh;
+
+      // Cục chặn bánh xe sau (Wheel Stopper 3D)
+      const stopperGeo = new THREE.BoxGeometry(sw * 0.65, 0.35, 0.6);
+      const stopperMat = new THREE.MeshLambertMaterial({ color: 0xeab308 });
+      const stopper = new THREE.Mesh(stopperGeo, stopperMat);
+      stopper.position.set(cx, 0.18, to3DZ(slot.y + 22));
+      stopper.castShadow = true;
+      scene.add(stopper);
+
+      // Trụ cảm biến hồng ngoại IR ở đầu mỗi ô đỗ
+      const postGeo = new THREE.BoxGeometry(2.4, 2.2, 0.8);
+      const postMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+      const post = new THREE.Mesh(postGeo, postMat);
+      post.position.set(cx, 1.1, to3DZ(slot.y + 8));
+      post.castShadow = true;
+      scene.add(post);
+
+      // Đèn LED báo trạng thái trên đỉnh trụ IR
+      const ledGeo = new THREE.SphereGeometry(0.48, 16, 16);
+      const ledMat = new THREE.MeshBasicMaterial({ color: 0x10b981 });
+      const ledMesh = new THREE.Mesh(ledGeo, ledMat);
+      ledMesh.position.set(cx, 2.45, to3DZ(slot.y + 8));
+      scene.add(ledMesh);
+      slot.ledMesh = ledMesh;
+    });
+
+    // =========================================================================
+    // 3. CỤM CỔNG BARIE SERVO SG90 3D, HC-SR04 3D & BẢNG ĐIỆN TỬ LED 3D
+    // =========================================================================
+    // 3.1 Trụ Servo SG90 & Tay cần Barie 3D
+    const gatePivotX = to3DX(GATE.x);
+    const gatePivotZ = to3DZ(GATE.y);
+
+    constpedestalGeo = new THREE.BoxGeometry(2.2, 3.6, 2.2);
+    const pedestalMat = new THREE.MeshPhongMaterial({ color: 0x334155 });
+    const pedestalMesh = new THREE.Mesh(constpedestalGeo, pedestalMat);
+    pedestalMesh.position.set(gatePivotX, 1.8, gatePivotZ);
+    pedestalMesh.castShadow = true;
+    scene.add(pedestalMesh);
+
+    // Khớp quay Servo 3D:
+    // Khi ĐÓNG (angle = 0): Thanh chắn nằm ngang mặt đất chắn vuông góc làn đường xe vào (dọc trục Z dương)
+    // Khi MỞ (angle = 90): Thanh chắn nâng dựng thẳng đứng 90 độ lên trời (quay quanh trục X)
+    const barrierPivotGroup = new THREE.Group();
+    barrierPivotGroup.position.set(gatePivotX, 3.0, gatePivotZ);
+    scene.add(barrierPivotGroup);
+
+    const armLen = 10.2;
+    const armGeo = new THREE.BoxGeometry(0.45, 0.45, armLen);
+    // Tạo sọc đỏ trắng cho thanh chắn Barie
+    const armCanvas = document.createElement('canvas');
+    armCanvas.width = 256;
+    armCanvas.height = 32;
+    const aCtx = armCanvas.getContext('2d');
+    for (let i = 0; i < 8; i++) {
+      aCtx.fillStyle = i % 2 === 0 ? '#ef4444' : '#ffffff';
+      aCtx.fillRect(i * 32, 0, 32, 32);
+    }
+    const armTex = new THREE.CanvasTexture(armCanvas);
+    const armMat = new THREE.MeshLambertMaterial({ map: armTex });
+    const armMesh = new THREE.Mesh(armGeo, armMat);
+    armMesh.position.set(0, 0, armLen / 2);
+    armMesh.castShadow = true;
+    barrierPivotGroup.add(armMesh);
+
+    // 3.2 Trụ Cảm Biến Siêu Âm HC-SR04 3D + Sóng Siêu Âm
+    const sonarX3D = to3DX(188);
+    const sonarZ3D = to3DZ(262);
+    const sonarPost = new THREE.Mesh(
+      new THREE.BoxGeometry(3.2, 2.6, 1.2),
+      new THREE.MeshPhongMaterial({ color: 0x0284c7 })
+    );
+    sonarPost.position.set(sonarX3D, 1.3, sonarZ3D);
+    sonarPost.castShadow = true;
+    scene.add(sonarPost);
+
+    // Hai mắt phát/thu siêu âm
+    const eyeGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.4, 16);
+    const eyeMat = new THREE.MeshLambertMaterial({ color: 0xe2e8f0 });
+    const eyeL = new THREE.Mesh(eyeGeo, eyeMat);
+    eyeL.rotation.x = Math.PI / 2;
+    eyeL.position.set(sonarX3D - 0.7, 1.5, sonarZ3D + 0.65);
+    const eyeR = eyeL.clone();
+    eyeR.position.x = sonarX3D + 0.7;
+    scene.add(eyeL, eyeR);
+
+    // Vòng sóng siêu âm 3D trên mặt đường
+    const sonarRingGeo = new THREE.RingGeometry(0.6, 0.95, 28);
+    const sonarRingMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.75
+    });
+    const sonarRingMesh = new THREE.Mesh(sonarRingGeo, sonarRingMat);
+    sonarRingMesh.rotation.x = -Math.PI / 2;
+    sonarRingMesh.position.set(sonarX3D, 0.12, sonarZ3D + 2.2);
+    scene.add(sonarRingMesh);
+
+    // 3.3 Bảng Điện Tử LED Cổng Vào 3D (3D Overhead Gantry Billboard)
+    const billboardCanvas = document.createElement('canvas');
+    billboardCanvas.width = 524;
+    billboardCanvas.height = 304;
+    const bCtx = billboardCanvas.getContext('2d');
+    const billboardTexture = new THREE.CanvasTexture(billboardCanvas);
+
+    // Hai chân cột thép đỡ bảng điện tử 3D
+    const pillarGeo = new THREE.CylinderGeometry(0.45, 0.55, 11, 16);
+    const pillarMat = new THREE.MeshPhongMaterial({ color: 0x334155 });
+    const leftPillar = new THREE.Mesh(pillarGeo, pillarMat);
+    leftPillar.position.set(to3DX(55), 5.5, to3DZ(225));
+    leftPillar.castShadow = true;
+    const rightPillar = new THREE.Mesh(pillarGeo, pillarMat);
+    rightPillar.position.set(to3DX(245), 5.5, to3DZ(225));
+    rightPillar.castShadow = true;
+    scene.add(leftPillar, rightPillar);
+
+    // Khung hộp bảng LED 3D trên cao hướng về phía người xem
+    const boardBoxGeo = new THREE.BoxGeometry(24, 13.5, 1.2);
+    const boardFrameMat = new THREE.MeshPhongMaterial({ color: 0x0f172a });
+    const boardFrontMat = new THREE.MeshBasicMaterial({ map: billboardTexture });
+    const boardMaterials = [
+      boardFrameMat, boardFrameMat, boardFrameMat,
+      boardFrameMat, boardFrontMat, boardFrameMat
+    ];
+    const billboardMesh = new THREE.Mesh(boardBoxGeo, boardMaterials);
+    billboardMesh.position.set(to3DX(150), 11.2, to3DZ(225));
+    billboardMesh.rotation.x = -0.18; // Hơi ngửa lên nhẹ để camera 3D nhìn rõ nhất
+    billboardMesh.castShadow = true;
+    scene.add(billboardMesh);
+
+    function update3DBillboardTexture() {
+      const free = getFreeSlotsCount();
+      const s1 = SLOTS[0].occupied;
+      const s2 = SLOTS[1].occupied;
+      const s3 = SLOTS[2].occupied;
+      const isFull = free === 0;
+
+      bCtx.clearRect(0, 0, 524, 304);
+      bCtx.save();
+      bCtx.scale(2, 2);
+
+      const bw = 262;
+      const bh = 152;
+
+      bCtx.fillStyle = '#090d16';
+      bCtx.fillRect(0, 0, bw, bh);
+
+      bCtx.lineWidth = 5;
+      bCtx.strokeStyle = isFull ? '#ef4444' : '#10b981';
+      bCtx.strokeRect(2.5, 2.5, bw - 5, bh - 5);
+
+      bCtx.fillStyle = isFull ? '#7f1d1d' : '#064e3b';
+      bCtx.fillRect(6, 6, bw - 12, 26);
+
+      bCtx.fillStyle = '#f8fafc';
+      bCtx.font = 'bold 11px "JetBrains Mono", monospace';
+      bCtx.textAlign = 'center';
+      bCtx.fillText('⚡ BẢNG LED CỔNG BÃI ĐỖ XE IoT ⚡', bw / 2, 23);
+
+      const blinkOn = Math.floor(Date.now() / 450) % 2 === 0;
+      if (isFull) {
+        bCtx.fillStyle = blinkOn ? '#f43f5e' : '#fb7185';
+        bCtx.font = '800 19px Inter, sans-serif';
+        bCtx.fillText('🚫 BÃI XE ĐÃ ĐẦY!', bw / 2, 58);
+
+        bCtx.fillStyle = '#fecdd3';
+        bCtx.font = 'bold 11px "JetBrains Mono", monospace';
+        bCtx.fillText('CHỖ TRỐNG: 0/3 (VUI LÒNG RẼ PHẢI)', bw / 2, 80);
+      } else {
+        bCtx.fillStyle = '#34d399';
+        bCtx.font = '800 19px Inter, sans-serif';
+        bCtx.fillText(`CÒN TRỐNG: ${free} / 3 CHỖ`, bw / 2, 58);
+
+        bCtx.fillStyle = '#a7f3d0';
+        bCtx.font = 'bold 10.5px "JetBrains Mono", monospace';
+        bCtx.fillText(`HC-SR04: ${GATE.sonarDistance}cm · BARIE: ${GATE.isOpen ? 'MỞ' : 'ĐÓNG'}`, bw / 2, 80);
+      }
+
+      const boxW = 74;
+      const boxH = 42;
+      const startX = 13;
+      const startY = 96;
+      const gap = 8;
+
+      [
+        { label: 'Ô 1', occ: s1 },
+        { label: 'Ô 2', occ: s2 },
+        { label: 'Ô 3', occ: s3 }
+      ].forEach((item, idx) => {
+        const ix = startX + idx * (boxW + gap);
+        bCtx.fillStyle = item.occ ? 'rgba(239, 68, 68, 0.28)' : 'rgba(16, 185, 129, 0.25)';
+        bCtx.strokeStyle = item.occ ? '#ef4444' : '#10b981';
+        bCtx.lineWidth = 2;
+        bCtx.fillRect(ix, startY, boxW, boxH);
+        bCtx.strokeRect(ix, startY, boxW, boxH);
+
+        bCtx.fillStyle = '#e2e8f0';
+        bCtx.font = 'bold 10px "JetBrains Mono", monospace';
+        bCtx.fillText(item.label, ix + boxW / 2, startY + 15);
+
+        bCtx.fillStyle = item.occ ? '#fca5a5' : '#6ee7b7';
+        bCtx.font = 'bold 10.5px Inter, sans-serif';
+        bCtx.fillText(item.occ ? 'CÓ XE' : 'TRỐNG', ix + boxW / 2, startY + 32);
+      });
+
+      bCtx.restore();
+      billboardTexture.needsUpdate = true;
+    }
+
+    // Hàm tạo Mesh Xe Ô Tô 3D
+    function createCar3DMesh(bodyHex, roofHex, plateText) {
+      const group = new THREE.Group();
+
+      // Thân xe dưới (Chassis)
+      const chassisGeo = new THREE.BoxGeometry(6.8, 1.5, 3.6);
+      const chassisMat = new THREE.MeshPhongMaterial({ color: bodyHex, shininess: 70 });
+      const chassis = new THREE.Mesh(chassisGeo, chassisMat);
+      chassis.position.y = 1.05;
+      chassis.castShadow = true;
+      chassis.receiveShadow = true;
+      group.add(chassis);
+
+      // Khoang cabin kính đen & mui xe
+      const cabinGeo = new THREE.BoxGeometry(3.6, 1.25, 3.1);
+      const cabinMat = new THREE.MeshPhongMaterial({ color: 0x0f172a, shininess: 90 });
+      const cabin = new THREE.Mesh(cabinGeo, cabinMat);
+      cabin.position.set(-0.2, 2.3, 0);
+      cabin.castShadow = true;
+      group.add(cabin);
+
+      const roofTopGeo = new THREE.BoxGeometry(2.6, 0.2, 2.8);
+      const roofTopMat = new THREE.MeshPhongMaterial({ color: roofHex });
+      const roofTop = new THREE.Mesh(roofTopGeo, roofTopMat);
+      roofTop.position.set(-0.2, 2.95, 0);
+      group.add(roofTop);
+
+      // 4 Bánh xe 3D
+      const wheelGeo = new THREE.CylinderGeometry(0.68, 0.68, 0.45, 16);
+      const wheelMat = new THREE.MeshLambertMaterial({ color: 0x111827 });
+      const wheelPositions = [
+        [-2.1, 0.68, -1.75],
+        [ 2.1, 0.68, -1.75],
+        [-2.1, 0.68,  1.75],
+        [ 2.1, 0.68,  1.75]
+      ];
+      wheelPositions.forEach(([wx, wy, wz]) => {
+        const w = new THREE.Mesh(wheelGeo, wheelMat);
+        w.rotation.x = Math.PI / 2;
+        w.position.set(wx, wy, wz);
+        w.castShadow = true;
+        group.add(w);
+      });
+
+      // Đèn pha trước & đèn hậu
+      const headGeo = new THREE.BoxGeometry(0.18, 0.4, 0.7);
+      const headMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+      const hl1 = new THREE.Mesh(headGeo, headMat);
+      hl1.position.set(3.42, 1.15, -1.15);
+      const hl2 = hl1.clone();
+      hl2.position.z = 1.15;
+
+      const tailMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+      const tl1 = new THREE.Mesh(headGeo, tailMat);
+      tl1.position.set(-3.42, 1.15, -1.15);
+      const tl2 = tl1.clone();
+      tl2.position.z = 1.15;
+      group.add(hl1, hl2, tl1, tl2);
+
+      // Biển số nổi trên nóc xe (Sprite luôn quay về phía Camera)
+      const pCan = document.createElement('canvas');
+      pCan.width = 160;
+      pCan.height = 54;
+      const pCtx = pCan.getContext('2d');
+      pCtx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+      pCtx.strokeStyle = '#38bdf8';
+      pCtx.lineWidth = 4;
+      pCtx.fillRect(2, 2, 156, 50);
+      pCtx.strokeRect(2, 2, 156, 50);
+      pCtx.fillStyle = '#f8fafc';
+      pCtx.font = 'bold 24px "JetBrains Mono", monospace';
+      pCtx.textAlign = 'center';
+      pCtx.textBaseline = 'middle';
+      pCtx.fillText(plateText, 80, 28);
+
+      const spriteMat = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(pCan) });
+      const sprite = new THREE.Sprite(spriteMat);
+      sprite.scale.set(4.2, 1.4, 1);
+      sprite.position.set(0, 4.1, 0);
+      group.add(sprite);
+
+      return group;
+    }
+
+    // =========================================================================
+    // 4. LỚP ĐỐI TƯỢNG XE Ô TÔ 3D & MÁY TRẠNG THÁI CHỐNG KẸT XE
+    // =========================================================================
+    class Vehicle {
+      constructor(startOffsetX = -60) {
+        this.id = carIdCounter++;
+        const palette = CAR_COLORS[this.id % CAR_COLORS.length];
+        this.color = palette.hex;
+        this.plate = `51K-${100 + (this.id * 37) % 899}`;
+
+        this.x = startOffsetX;
+        this.y = 330;
+        this.angle = 0;
+        this.baseSpeed = 2.2 + Math.random() * 0.35;
+        this.speed = this.baseSpeed;
+
+        this.state = 'APPROACHING_GATE';
+        this.targetSlot = null;
+        this.parkTimer = 0;
+        this.maxParkTime = 960 + Math.floor(Math.random() * 1560);
+        this.checkWaitTicks = 0;
+        this.stuckTicks = 0;
+
+        // Khởi tạo mô hình 3D trong Scene
+        this.mesh = createCar3DMesh(palette.body, palette.roof, this.plate);
+        this.mesh.userData.vehicle = this;
+        scene.add(this.mesh);
+        this.sync3DTransform();
+      }
+
+      sync3DTransform() {
+        if (!this.mesh) return;
+        this.mesh.position.set(to3DX(this.x), 0, to3DZ(this.y));
+        // Trong Three.js, trục Z hướng xuống dưới nên góc xoay Y ngược dấu với góc 2D
+        this.mesh.rotation.y = -this.angle;
+      }
+
+      destroy3DMesh() {
+        if (this.mesh) {
+          scene.remove(this.mesh);
+          this.mesh = null;
+        }
+      }
+
+      isBlockedByOtherCar() {
+        for (const other of cars) {
+          if (other === this || other.state === 'DONE' || other.state === 'PARKED') continue;
+
+          if (this.state === 'APPROACHING_GATE') {
+            if (
+              (other.state === 'APPROACHING_GATE' ||
+               other.state === 'CHECKING_AT_GATE' ||
+               (other.state === 'REJECTED_AT_GATE' && other.y < 365) ||
+               (other.state === 'PASSING_GATE' && other.x < 265)) &&
+              other.x > this.x &&
+              other.x - this.x < 92
+            ) {
+              return true;
+            }
+          }
+
+          if (this.state === 'PASSING_GATE') {
+            if (
+              other.state === 'PASSING_GATE' &&
+              other.x > this.x &&
+              other.x - this.x < 95
+            ) {
+              return true;
+            }
+            if (other.state === 'BACKING_OUT' && other.x >= this.x - 20 && other.x - this.x < 125) {
+              return true;
+            }
+          }
+
+          if (this.state === 'BACKING_OUT') {
+            if (
+              other.state === 'BACKING_OUT' &&
+              other.id < this.id &&
+              Math.abs(other.x - this.x) < 95
+            ) {
+              return true;
+            }
+          }
+
+          if (this.state === 'HEADING_EXIT') {
+            if (
+              other.state === 'HEADING_EXIT' &&
+              Math.abs(other.y - this.y) < 35 &&
+              other.x > this.x &&
+              other.x - this.x < 92
+            ) {
+              return true;
+            }
+          }
+        }
+        return false;
+      }
+
+      update() {
+        const prevX = this.x;
+        const prevY = this.y;
+
+        if (this.isBlockedByOtherCar()) {
+          this.stuckTicks++;
+          if (this.stuckTicks < 220) {
+            this.sync3DTransform();
+            return;
+          }
+        } else {
+          this.stuckTicks = 0;
+        }
+
+        const gateStopX = 152;
+
+        switch (this.state) {
+          case 'APPROACHING_GATE': {
+            if (
+              GATE.activeCar &&
+              (GATE.activeCar.state === 'DONE' ||
+               GATE.activeCar.state === 'PARKED' ||
+               GATE.activeCar.state === 'HEADING_EXIT' ||
+               GATE.activeCar.x > 290)
+            ) {
+              GATE.activeCar = null;
+            }
+
+            const gateBusyWithPrevCar =
+              (GATE.activeCar && GATE.activeCar !== this) ||
+              GATE.isOpen ||
+              GATE.angle > 4;
+
+            if (this.x < gateStopX) {
+              this.x = Math.min(gateStopX, this.x + this.speed);
+            }
+
+            if (this.x >= gateStopX && !gateBusyWithPrevCar) {
+              this.x = gateStopX;
+              this.state = 'CHECKING_AT_GATE';
+              this.checkWaitTicks = 0;
+              GATE.activeCar = this;
+              onCarArriveAtGate(this);
+            }
+            break;
+          }
+
+          case 'CHECKING_AT_GATE': {
+            this.checkWaitTicks++;
+
+            if (this.checkWaitTicks === 42 || (this.checkWaitTicks > 42 && this.checkWaitTicks % 35 === 0 && !this.targetSlot)) {
+              evaluateGateRuleForCar(this);
+            }
+
+            if (this.targetSlot && !GATE.isOpen) {
+              GATE.targetAngle = 90;
+              GATE.isOpen = true;
+            }
+
+            if (this.targetSlot && GATE.angle > 72) {
+              this.state = 'PASSING_GATE';
+              setHighlightTier(1, `SENSING: Xe ${this.plate} đi qua cổng 3D`, 'Ngay khi đuôi xe vượt qua thanh chắn, ESP32 tự động đóng Barie.');
+            }
+            break;
+          }
+
+          case 'REJECTED_AT_GATE': {
+            this.checkWaitTicks++;
+            if (this.checkWaitTicks > 25) {
+              if (GATE.activeCar === this && this.y > 365) {
+                GATE.activeCar = null;
+              }
+              if (this.y < 455) {
+                this.y += 2.2;
+                this.x += 1.5;
+                this.angle = Math.atan2(2.2, 1.5);
+              } else {
+                this.y = 455;
+                this.angle = 0;
+                if (GATE.activeCar === this) GATE.activeCar = null;
+                this.state = 'HEADING_EXIT';
+              }
+            }
+            break;
+          }
+
+          case 'PASSING_GATE': {
+            const targetX = this.targetSlot.x + this.targetSlot.w / 2;
+            if (this.x < targetX) {
+              this.x = Math.min(targetX, this.x + this.speed * 1.15);
+              this.angle = 0;
+            } else {
+              this.x = targetX;
+              this.state = 'PARKING_IN_SLOT';
+            }
+
+            if (GATE.activeCar === this && this.x >= 285) {
+              GATE.activeCar = null;
+              closeBarrierAfterCarPassed(this);
+            }
+            break;
+          }
+
+          case 'PARKING_IN_SLOT': {
+            if (GATE.activeCar === this) {
+              GATE.activeCar = null;
+              closeBarrierAfterCarPassed(this);
+            }
+            const targetY = this.targetSlot.y + this.targetSlot.h / 2 + 5;
+            this.angle = -Math.PI / 2;
+            if (this.y > targetY) {
+              this.y = Math.max(targetY, this.y - this.speed * 0.95);
+            } else {
+              this.y = targetY;
+              this.state = 'PARKED';
+              this.targetSlot.occupied = true;
+              this.targetSlot.car = this;
+              onCarParkedInSlot(this, this.targetSlot);
+            }
+            break;
+          }
+
+          case 'PARKED': {
+            this.parkTimer++;
+            if (this.parkTimer >= this.maxParkTime) {
+              this.LeaveParkingSlot();
+            }
+            break;
+          }
+
+          case 'BACKING_OUT': {
+            if (this.y < 398) {
+              this.y = Math.min(398, this.y + this.speed * 0.95);
+              this.angle = -Math.PI / 2;
+            } else {
+              this.y = 398;
+              this.angle = 0;
+              this.state = 'HEADING_EXIT';
+            }
+            break;
+          }
+
+          case 'HEADING_EXIT': {
+            if (GATE.activeCar === this) GATE.activeCar = null;
+            this.x += this.speed * 1.35;
+            this.angle = 0;
+            if (this.x > LOGICAL_WIDTH + 90) {
+              this.state = 'DONE';
+              this.destroy3DMesh();
+            }
+            break;
+          }
+        }
+
+        if (this.state !== 'PARKED' && Math.abs(this.x - prevX) < 0.01 && Math.abs(this.y - prevY) < 0.01) {
+          this.stuckTicks++;
+          if (this.stuckTicks > 280) {
+            if (this.state === 'CHECKING_AT_GATE') evaluateGateRuleForCar(this);
+            else if (this.state === 'APPROACHING_GATE' && !GATE.isOpen) GATE.activeCar = null;
+            this.stuckTicks = 0;
+          }
+        }
+
+        this.sync3DTransform();
+      }
+
+      LeaveParkingSlot() {
+        if (this.state !== 'PARKED') return;
+        const slot = this.targetSlot;
+        if (slot) {
+          slot.occupied = false;
+          slot.reserved = false;
+          slot.car = null;
+        }
+        this.state = 'BACKING_OUT';
+        fullAlertSent = false;
+
+        setHighlightTier(1, `SENSING: Xe ${this.plate} rời ${slot.name}`, `Cảm biến IR ${slot.name} (GPIO ${slot.gpio}) báo trống → Cập nhật Bảng LED 3D, LCD & MQTT.`);
+        updateHardwareAndPublishMQTT(`Xe ${this.plate} rời ${slot.name}`);
+      }
+    }
+
+    // =========================================================================
+    // 5. LOGIC ĐIỀU KHIỂN IOT 4 TẦNG, DASHBOARD, TELEGRAM & HIỆU ỨNG SÁNG ĐÈN
+    // =========================================================================
+    function getFreeSlotsCount() {
+      return SLOTS.filter(s => !s.occupied).length;
+    }
+
+    function updateRealtimeSonarDistance() {
+      let minCalculatedCm = 85;
+
+      cars.forEach(car => {
+        if (
+          car.state === 'APPROACHING_GATE' ||
+          car.state === 'CHECKING_AT_GATE' ||
+          car.state === 'REJECTED_AT_GATE' ||
+          (car.state === 'PASSING_GATE' && car.x < 250)
+        ) {
+          const frontBumperX = car.x + 35;
+          if (frontBumperX >= 10 && car.x <= 240) {
+            let cm;
+            if (car.state === 'CHECKING_AT_GATE') {
+              cm = 6;
+            } else if (car.state === 'REJECTED_AT_GATE') {
+              cm = Math.min(85, Math.round(6 + (car.y - 330) * 0.65));
+            } else if (car.state === 'PASSING_GATE') {
+              cm = Math.min(85, Math.round(6 + (car.x - 152) * 0.68));
+            } else {
+              const distPx = Math.max(0, 187 - frontBumperX);
+              cm = Math.min(85, Math.max(6, Math.round(6 + distPx * 0.48)));
+            }
+
+            if (cm < minCalculatedCm) {
+              minCalculatedCm = cm;
+            }
+          }
+        }
+      });
+
+      if (minCalculatedCm < 85) {
+        GATE.sonarDistance = minCalculatedCm;
+      } else if (GATE.sonarDistance < 85) {
+        GATE.sonarDistance = Math.min(85, GATE.sonarDistance + 2);
+      }
+
+      GATE.carWaiting = GATE.sonarDistance <= 10;
+      updateGpioPinUI();
+    }
+
+    function onCarArriveAtGate(car) {
+      GATE.sonarDistance = 6;
+      GATE.carWaiting = true;
+      updateGpioPinUI();
+      setHighlightTier(1, `SENSING: HC-SR04 phát hiện xe ${car.plate} cách 6cm (< 10cm)`, 'ESP32 đọc trạng thái 3 cảm biến IR để kiểm tra điều kiện mở cổng Barie.');
+    }
+
+    function evaluateGateRuleForCar(car) {
+      const availableSlot = SLOTS.find(s => !s.occupied && !s.reserved);
+      const freeCount = getFreeSlotsCount();
+
+      if (availableSlot && freeCount > 0) {
+        availableSlot.reserved = true;
+        car.targetSlot = availableSlot;
+        openBarrierGate(`ESP32 mở Servo SG90 cho xe ${car.plate} vào ${availableSlot.name}`);
+      } else {
+        car.state = 'REJECTED_AT_GATE';
+        car.checkWaitTicks = 0;
+
+        setHighlightTier(3, `FAIL-SAFE: Bãi đã đầy (0/3 chỗ trống)! Từ chối xe ${car.plate}`, 'Node-RED Rule khoá Barie (Servo giữ 0°), xe rẽ phải qua làn thoát.');
+        setTimeout(() => {
+          setHighlightTier(4, `APPLICATION: Cảnh báo Telegram Bot & cập nhật Dashboard`, `Đã từ chối mở cổng cho xe ${car.plate} do hết chỗ.`);
+        }, 320);
+
+        addTelegramMessage(
+          'CẢNH BÁO HẾT CHỖ (FAIL-SAFE)',
+          `⚠️ Bãi xe đã ĐẦY (0/3 chỗ trống)! Phát hiện xe ${car.plate} tại cổng (HC-SR04 = 6cm). Hệ thống giữ đóng Barie, xe chuyển hướng sang ngã rẽ phải.`,
+          'alert'
+        );
+
+        logMqttPacket('DOWNLINK', 'parking/gate/command', '{"cmd":"LOCK_FULL","free":0}', 'Fail-Safe');
+      }
+    }
+
+    function openBarrierGate(reasonText) {
+      GATE.targetAngle = 90;
+      GATE.isOpen = true;
+      updateGpioPinUI();
+      updateDashboardUI();
+
+      setHighlightTier(2, 'ACTUATOR: Mở Servo SG90 (Góc 90°)', `${reasonText} — Tự động hạ xuống ngay khi đuôi xe qua khỏi cổng.`);
+
+      if (GATE.closeTimer) clearTimeout(GATE.closeTimer);
+      GATE.closeTimer = setTimeout(() => {
+        if (!GATE.activeCar) {
+          GATE.targetAngle = 0;
+          GATE.isOpen = false;
+          updateGpioPinUI();
+          updateDashboardUI();
+        }
+      }, 4000);
+    }
+
+    function closeBarrierAfterCarPassed(car) {
+      if (GATE.closeTimer) {
+        clearTimeout(GATE.closeTimer);
+        GATE.closeTimer = null;
+      }
+      GATE.targetAngle = 0;
+      GATE.isOpen = false;
+      updateGpioPinUI();
+      updateDashboardUI();
+      setHighlightTier(1, `ACTUATOR: Đuôi xe ${car.plate} đã qua cổng → Đóng Barie (0°)`, 'Đóng cổng ngay lập tức để ngăn xe nối đuôi phía sau tự ý chạy vào.');
+    }
+
+    function onCarParkedInSlot(car, slot) {
+      updateHardwareAndPublishMQTT(`Xe ${car.plate} đỗ vào ${slot.name}`);
+
+      if (getFreeSlotsCount() === 0 && !fullAlertSent) {
+        fullAlertSent = true;
+        addTelegramMessage(
+          'THÔNG BÁO TRẠNG THÁI BÃI ĐẦY',
+          `🚨 Cả 3/3 ô đỗ đã có xe chiếm chỗ (${SLOTS.map(s => s.car ? s.car.plate : 'X').join(', ')}). Bảng LED 3D cổng đã chuyển sang báo BÃI ĐẦY!`,
+          'warn'
+        );
+      }
+    }
+
+    function updateHardwareAndPublishMQTT(eventNote = '') {
+      const s1 = SLOTS[0].occupied ? 1 : 0;
+      const s2 = SLOTS[1].occupied ? 1 : 0;
+      const s3 = SLOTS[2].occupied ? 1 : 0;
+      const free = 3 - (s1 + s2 + s3);
+
+      // 1. Cập nhật LCD 16x2 tại cổng
+      const c1 = s1 ? 'X' : 'O';
+      const c2 = s2 ? 'X' : 'O';
+      const c3 = s3 ? 'X' : 'O';
+      const lcdBox = document.getElementById('lcdScreenBox');
+      document.getElementById('lcdLine1').textContent = `SLOT: 1:${c1} 2:${c2} 3:${c3}`;
+      if (free === 0) {
+        document.getElementById('lcdLine2').textContent = `TRONG: 0/3 [DAY]`;
+        lcdBox.classList.add('lcd-full');
+      } else {
+        document.getElementById('lcdLine2').textContent = `TRONG: ${free}/3  [OK]`;
+        lcdBox.classList.remove('lcd-full');
+      }
+
+      // 2. Cập nhật màu đèn LED 3D trên từng ô đỗ
+      SLOTS.forEach(slot => {
+        if (slot.ledMesh && slot.borderMesh) {
+          const hexColor = slot.occupied ? 0xf43f5e : 0x10b981;
+          slot.ledMesh.material.color.setHex(hexColor);
+          slot.borderMesh.material.color.setHex(hexColor);
+        }
+      });
+
+      // 3. Cập nhật bảng GPIO & JSON Payload
+      updateGpioPinUI();
+      const payloadObj = { slot1: s1, slot2: s2, slot3: s3, free: free };
+      const payloadStr = JSON.stringify(payloadObj);
+      document.getElementById('latestJsonCode').textContent = payloadStr;
+      logMqttPacket('UPLINK', 'parking/status', payloadStr, eventNote);
+
+      // 4. Cập nhật Node-RED Dashboard & chạy hiệu ứng sáng cả 4 tầng (1 -> 2 -> 3 -> 4)
+      updateDashboardUI();
+      cascadeHighlightAllTiers(eventNote || 'Đồng bộ dữ liệu 4 tầng IoT');
+    }
+
+    function cascadeHighlightAllTiers(noteText) {
+      setHighlightTier(1, `1. SENSING: ${noteText}`, 'Đọc cảm biến IR & HC-SR04');
+      setTimeout(() => setHighlightTier(2, `2. NETWORK: ESP32 Publish MQTT`, 'Truyền gói tin JSON qua topic parking/status'), 150);
+      setTimeout(() => setHighlightTier(3, `3. MIDDLEWARE: Node-RED xử lý logic`, 'Tính toán số chỗ trống & kiểm tra rule Fail-safe'), 300);
+      setTimeout(() => setHighlightTier(4, `4. APPLICATION: Cập nhật Dashboard & Telegram`, 'Hiển thị Gauge, LED trạng thái 3 ô realtime'), 450);
+    }
+
+    function updateGpioPinUI() {
+      SLOTS.forEach((slot, idx) => {
+        const el = document.getElementById(`gpioIR${idx + 1}`);
+        const valDiv = el.querySelector('div:last-child');
+        if (slot.occupied) {
+          valDiv.textContent = 'LOW (1)';
+          valDiv.className = 'font-bold text-rose-400 mt-0.5';
+        } else {
+          valDiv.textContent = 'HIGH (0)';
+          valDiv.className = 'font-bold text-emerald-400 mt-0.5';
+        }
+      });
+
+      const sonarEl = document.getElementById('valSonar');
+      if (GATE.sonarDistance <= 10) {
+        sonarEl.textContent = `${GATE.sonarDistance} cm`;
+        sonarEl.className = 'font-bold text-rose-400 mt-0.5 animate-pulse';
+      } else if (GATE.sonarDistance < 85) {
+        sonarEl.textContent = `${GATE.sonarDistance} cm`;
+        sonarEl.className = 'font-bold text-amber-300 mt-0.5';
+      } else {
+        sonarEl.textContent = '85 cm';
+        sonarEl.className = 'font-bold text-sky-400 mt-0.5';
+      }
+
+      const servoEl = document.getElementById('valServo');
+      if (GATE.isOpen) {
+        servoEl.textContent = '90° (MỞ)';
+        servoEl.className = 'font-bold text-emerald-400 mt-0.5';
+      } else {
+        servoEl.textContent = '0° (ĐÓNG)';
+        servoEl.className = 'font-bold text-amber-400 mt-0.5';
+      }
+    }
+
+    function updateDashboardUI() {
+      const free = getFreeSlotsCount();
+
+      const gaugeArc = document.getElementById('gaugeArc');
+      const gaugeText = document.getElementById('gaugeText');
+      const badge = document.getElementById('parkingStatusBadge');
+
+      const offset = 126 - (free / 3) * 126;
+      gaugeArc.style.strokeDashoffset = offset;
+      gaugeText.textContent = `${free} / 3`;
+
+      if (free === 0) {
+        gaugeArc.setAttribute('stroke', '#f43f5e');
+        gaugeText.className = 'absolute bottom-0 text-2xl font-extrabold mono text-rose-500';
+        badge.textContent = 'BÃI ĐÃ ĐẦY (FULL)';
+        badge.className = 'mt-2 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40';
+      } else if (free === 1) {
+        gaugeArc.setAttribute('stroke', '#f59e0b');
+        gaugeText.className = 'absolute bottom-0 text-2xl font-extrabold mono text-amber-400';
+        badge.textContent = 'SẮP ĐẦY (1 CHỖ)';
+        badge.className = 'mt-2 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40';
+      } else {
+        gaugeArc.setAttribute('stroke', '#10b981');
+        gaugeText.className = 'absolute bottom-0 text-2xl font-extrabold mono text-emerald-400';
+        badge.textContent = 'CÒN CHỖ TRỐNG';
+        badge.className = 'mt-2 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
+      }
+
+      SLOTS.forEach((s, i) => {
+        const idx = i + 1;
+        const card = document.getElementById(`dashSlot${idx}`);
+        const led = document.getElementById(`ledSlot${idx}`);
+        const txt = document.getElementById(`txtSlot${idx}`);
+
+        if (s.occupied) {
+          card.className = 'bg-rose-950/30 border border-rose-500/50 rounded-lg p-2.5 text-center transition';
+          led.className = 'w-3.5 h-3.5 rounded-full bg-rose-500 mx-auto my-1.5 shadow-[0_0_10px_#f43f5e]';
+          txt.textContent = 'Có xe';
+          txt.className = 'text-[11px] font-semibold text-rose-400';
+        } else {
+          card.className = 'bg-slate-950/90 border border-emerald-500/40 rounded-lg p-2.5 text-center transition';
+          led.className = 'w-3.5 h-3.5 rounded-full bg-emerald-400 mx-auto my-1.5 shadow-[0_0_10px_#10b981]';
+          txt.textContent = 'Trống';
+          txt.className = 'text-[11px] font-semibold text-emerald-400';
+        }
+      });
+
+      const gateStateEl = document.getElementById('dashGateState');
+      if (GATE.isOpen) {
+        gateStateEl.textContent = 'ĐANG MỞ (OPEN)';
+        gateStateEl.className = 'text-xs font-bold text-emerald-400 mono';
+      } else {
+        gateStateEl.textContent = 'ĐÓNG (CLOSED)';
+        gateStateEl.className = 'text-xs font-bold text-amber-400 mono';
+      }
+    }
+
+    function logMqttPacket(dir, topic, payload, note = '') {
+      const containerLog = document.getElementById('mqttLogContainer');
+      const now = new Date();
+      const timeStr = now.toTimeString().split(' ')[0];
+
+      const row = document.createElement('div');
+      const isUp = dir === 'UPLINK';
+      row.className = 'flex items-start justify-between gap-2 border-b border-slate-800/60 pb-1';
+      row.innerHTML = `
+        <div>
+          <span class="text-slate-500">[${timeStr}]</span>
+          <span class="${isUp ? 'text-emerald-400' : 'text-purple-400'} font-bold">${isUp ? '▲ PUB' : '▼ SUB'}</span>
+          <span class="text-sky-300">${topic}</span>
+          <span class="text-slate-200">${payload}</span>
+        </div>
+        ${note ? `<span class="text-[10px] text-slate-400 shrink-0">${note}</span>` : ''}
+      `;
+      containerLog.prepend(row);
+      while (containerLog.children.length > 25) {
+        containerLog.removeChild(containerLog.lastChild);
+      }
+    }
+
+    function addTelegramMessage(title, text, type = 'info') {
+      const feed = document.getElementById('telegramFeed');
+      const now = new Date().toTimeString().split(' ')[0];
+      const div = document.createElement('div');
+
+      let boxStyle = 'bg-slate-900 border-slate-700 text-slate-200';
+      let headerColor = 'text-sky-400';
+      if (type === 'alert') {
+        boxStyle = 'bg-rose-950/60 border-rose-500/60 text-rose-100';
+        headerColor = 'text-rose-400';
+      } else if (type === 'warn') {
+        boxStyle = 'bg-amber-950/50 border-amber-500/50 text-amber-100';
+        headerColor = 'text-amber-400';
+      }
+
+      div.className = `border rounded-lg p-2 ${boxStyle} transition-all`;
+      div.innerHTML = `
+        <div class="flex justify-between text-[10px] font-bold ${headerColor} mb-0.5">
+          <span><i class="fa-solid fa-bell mr-1"></i>${title}</span>
+          <span class="mono">${now}</span>
+        </div>
+        <div class="leading-snug text-[11px]">${text}</div>
+      `;
+      feed.prepend(div);
+
+      // Mỗi khi Telegram có thông báo mới, làm sáng Tầng 4 (Application)
+      setHighlightTier(4, `4. APPLICATION: Telegram Bot gửi cảnh báo "${title}"`, 'Đồng bộ tức thời với Node-RED Dashboard');
+    }
+
+    function setHighlightTier(tierNum, title, desc) {
+      const titleEl = document.getElementById('activeEventTitle');
+      const descEl = document.getElementById('activeEventDesc');
+      if (titleEl) titleEl.textContent = title;
+      if (descEl) descEl.textContent = desc;
+
+      for (let i = 1; i <= 4; i++) {
+        const card = document.getElementById(`tierCard${i}`);
+        if (!card) continue;
+        if (i === tierNum) {
+          card.className = 'border-2 border-emerald-400 bg-emerald-950/50 rounded-lg p-2.5 shadow-[0_0_16px_rgba(16,185,129,0.35)] transition-all duration-300';
+        } else {
+          card.className = 'border border-slate-700 bg-slate-800/60 rounded-lg p-2.5 transition-all duration-300';
+        }
+      }
+    }
+
+    // =========================================================================
+    // 6. VÒNG LẶP RENDER 3D (60 FPS) & TƯƠNG TÁC CLICK RAYCASTING 3D
+    // =========================================================================
+    function animateLoop() {
+      cars.forEach(car => car.update());
+      cars = cars.filter(car => car.state !== 'DONE');
+
+      updateRealtimeSonarDistance();
+
+      // Nội suy mượt góc nâng hạ thanh chắn Barie 3D (0 độ = hạ ngang đường, 90 độ = dựng thẳng đứng lên trời)
+      GATE.angle += (GATE.targetAngle - GATE.angle) * 0.15;
+      barrierPivotGroup.rotation.x = -THREE.MathUtils.degToRad(GATE.angle);
+
+      // Hiệu ứng vòng sóng siêu âm HC-SR04 3D
+      const pulseScale = 1 + ((Date.now() % 900) / 900) * 2.8;
+      sonarRingMesh.scale.set(pulseScale, pulseScale, 1);
+      sonarRingMat.color.setHex(GATE.sonarDistance <= 10 ? 0xf43f5e : 0x38bdf8);
+      sonarRingMat.opacity = 1 - ((Date.now() % 900) / 900) * 0.85;
+
+      // Cập nhật Bảng Điện Tử LED 3D
+      update3DBillboardTexture();
+
+      // Logic tự động sinh xe theo tần suất đã chọn
+      if (autoLoopEnabled) {
+        autoSpawnCooldown--;
+
+        const entryQueue = cars.filter(
+          c => c.x < 165 && (c.state === 'APPROACHING_GATE' || c.state === 'CHECKING_AT_GATE')
+        );
+
+        if (autoSpawnCooldown <= 0 && entryQueue.length < 2) {
+          const leftmostCar = cars
+            .filter(c => c.state === 'APPROACHING_GATE' || c.state === 'CHECKING_AT_GATE')
+            .reduce((minX, c) => Math.min(minX, c.x), 999);
+
+          const spawnX = leftmostCar < 45 ? leftmostCar - 112 : -60;
+          cars.push(new Vehicle(spawnX));
+
+          const cfg = SPAWN_FREQUENCIES[currentFreqMode];
+          if (Math.random() < cfg.tailChance && entryQueue.length === 0) {
+            cars.push(new Vehicle(spawnX - 118));
+            autoSpawnCooldown = getRandomSpawnTicks() + 140;
+          } else {
+            autoSpawnCooldown = getRandomSpawnTicks();
+          }
+        }
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+      requestAnimationFrame(animateLoop);
+    }
+
+    // =========================================================================
+    // 7. CÁC NÚT ĐIỀU KHIỂN & RAYCASTER CLICK CHỌN XE 3D
+    // =========================================================================
+    function toggleAutoLoop() {
+      autoLoopEnabled = !autoLoopEnabled;
+      const btn = document.getElementById('btnAutoLoop');
+      const txt = document.getElementById('txtAutoLoop');
+      const icon = document.getElementById('iconAutoLoop');
+
+      if (autoLoopEnabled) {
+        btn.className = 'flex items-center gap-2 px-3.5 py-2 rounded-lg font-semibold text-xs bg-emerald-600 hover:bg-emerald-500 text-white shadow transition cursor-pointer';
+        txt.textContent = 'Vòng lặp: BẬT';
+        icon.className = 'fa-solid fa-rotate fa-spin';
+      } else {
+        btn.className = 'flex items-center gap-2 px-3.5 py-2 rounded-lg font-semibold text-xs bg-slate-700 hover:bg-slate-600 text-slate-300 shadow transition cursor-pointer';
+        txt.textContent = 'Vòng lặp: TẮT';
+        icon.className = 'fa-solid fa-pause';
+      }
+    }
+
+    function spawnCarManual() {
+      const leftmostCar = cars
+        .filter(c => c.state === 'APPROACHING_GATE' || c.state === 'CHECKING_AT_GATE')
+        .reduce((minX, c) => Math.min(minX, c.x), 999);
+
+      const spawnX = leftmostCar < 45 ? leftmostCar - 112 : -60;
+      cars.push(new Vehicle(spawnX));
+    }
+
+    function fillAllSlotsScenario() {
+      SLOTS.forEach((slot) => {
+        if (!slot.occupied) {
+          cars.filter(c => c.targetSlot === slot).forEach(c => c.destroy3DMesh());
+          cars = cars.filter(c => c.targetSlot !== slot);
+
+          const parkedCar = new Vehicle();
+          parkedCar.x = slot.x + slot.w / 2;
+          parkedCar.y = slot.y + slot.h / 2 + 5;
+          parkedCar.angle = -Math.PI / 2;
+          parkedCar.state = 'PARKED';
+          parkedCar.targetSlot = slot;
+          parkedCar.parkTimer = 0;
+          parkedCar.maxParkTime = 900 + Math.floor(Math.random() * 900);
+          parkedCar.sync3DTransform();
+
+          slot.occupied = true;
+          slot.reserved = true;
+          slot.car = parkedCar;
+          cars.push(parkedCar);
+        }
+      });
+
+      updateHardwareAndPublishMQTT('Lấp đầy 3/3 ô đỗ 3D (Test Fail-Safe)');
+
+      const hasWaiting = cars.some(c => c.state === 'APPROACHING_GATE' || c.state === 'CHECKING_AT_GATE');
+      if (!hasWaiting) {
+        cars.push(new Vehicle(-60));
+      }
+    }
+
+    function triggerDownlinkEmergencyGate() {
+      logMqttPacket('DOWNLINK', 'parking/gate/command', '{"cmd":"OPEN_EMERGENCY"}', 'Từ Dashboard');
+      setHighlightTier(4, 'DOWNLINK COMMAND: Mở Barie 3D khẩn cấp từ Dashboard', 'Node-RED gửi lệnh qua topic "parking/gate/command" xuống ESP32 quay Servo SG90.');
+      openBarrierGate('Lệnh Downlink khẩn cấp từ Node-RED Dashboard');
+    }
+
+    function resetSimulation() {
+      cars.forEach(c => c.destroy3DMesh());
+      cars = [];
+      SLOTS.forEach(s => {
+        s.occupied = false;
+        s.reserved = false;
+        s.car = null;
+      });
+      GATE.angle = 0;
+      GATE.targetAngle = 0;
+      GATE.isOpen = false;
+      GATE.carWaiting = false;
+      GATE.activeCar = null;
+      GATE.sonarDistance = 85;
+      fullAlertSent = false;
+      updateHardwareAndPublishMQTT('Reset toàn bộ hệ thống 3D');
+      autoSpawnCooldown = 30;
+    }
+
+    // Raycasting 3D: Click chuột trực tiếp vào xe 3D đang đỗ để cho xe rời bãi
+    const raycaster = new THREE.Raycaster();
+    const mouse = new THREE.Vector2();
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+      raycaster.setFromCamera(mouse, camera);
+      const parkedMeshes = cars.filter(c => c.state === 'PARKED' && c.mesh).map(c => c.mesh);
+      const intersects = raycaster.intersectObjects(parkedMeshes, true);
+
+      if (intersects.length > 0) {
+        let obj = intersects[0].object;
+        while (obj && !obj.userData.vehicle) {
+          obj = obj.parent;
+        }
+        if (obj && obj.userData.vehicle) {
+          obj.userData.vehicle.LeaveParkingSlot();
+        }
+      }
+    });
+
+    // Tự động co giãn khung hình 3D khi thay đổi kích thước cửa sổ
+    window.addEventListener('resize', () => {
+      if (!container) return;
+      camera.aspect = container.clientWidth / container.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(container.clientWidth, container.clientHeight);
+    });
+
+    // Khởi chạy ban đầu
+    updateHardwareAndPublishMQTT('Khởi động không gian 3D & MQTT');
+    cars.push(new Vehicle(-40));
+    requestAnimationFrame(animateLoop);
+  </script>
+</body>
+</html>
