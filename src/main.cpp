@@ -1,27 +1,71 @@
 #include <Arduino.h>
 #include "config.h"
-#include "parking_manager.h"
+#include "slot_manager.h"
 #include "gate_controller.h"
+#include "display.h"
 #include "network_mqtt.h"
+
+static int lastAvailable = -1, lastPending = -1;
+
+// ---- Cầu nối giữa các module ----
+static void onSlotChanged(uint8_t id, bool occupied) {
+  Serial.printf("[Slot %u] %s\n", id, occupied ? "CO XE" : "TRONG");
+  if (occupied) gate_notifySlotOccupied();
+  display_showSlot(id, occupied);
+  net_publishSlot(id, occupied);            // CHỈ gửi ô vừa thay đổi
+}
+
+static void onGateEvent(const char* type, const char* source) {
+  Serial.printf("[Gate] %s (%s)\n", type, source);
+  display_beep(strcmp(type, "DENIED_FULL") == 0 ? 3 : 1);
+  net_publishEvent(type, source);
+}
+
+static void onGateState(bool open) {
+  net_publishGateState(open);
+}
+
+static void publishAllState() {             // chỉ chạy khi (re)connect
+  for (uint8_t i = 1; i <= TOTAL_SLOTS; i++) net_publishSlot(i, slotManager_isOccupied(i));
+  net_publishGateState(gate_isOpen());
+  lastAvailable = -1;                       // ép syncSummary() gửi lại
+}
+
+static const char* onRemoteCommand(const char* cmd) {
+  if (strcmp(cmd, "ENTRY") == 0) return gateResultToString(gate_requestEntry("REMOTE"));
+  if (strcmp(cmd, "EXIT") == 0)  return gateResultToString(gate_requestExit("REMOTE"));
+  if (strcmp(cmd, "CLOSE") == 0) { gate_forceClose("REMOTE"); return "OK"; }
+  return "INVALID";
+}
+
+// Gửi summary khi (và chỉ khi) có thay đổi
+static void syncSummary() {
+  int available = gate_getAvailable();
+  int pending   = gate_getPendingEntries();
+  if (available == lastAvailable && pending == lastPending) return;
+  lastAvailable = available;
+  lastPending   = pending;
+  display_showFree(available, TOTAL_SLOTS);
+  net_publishSummary(TOTAL_SLOTS, slotManager_getOccupiedCount(), pending, available);
+}
 
 void setup() {
   Serial.begin(115200);
   Serial.println("================================================");
   Serial.println("  HE THONG BAI DO XE MINI THONG MINH IOT (ESP32)");
-  Serial.println("       Nhom 19 - De tai 13 - Khoa CNTT/DTVT     ");
+  Serial.println("       Nhom 19 - De tai 13 - Kien truc v2       ");
   Serial.println("================================================");
-
-  // Khởi tạo các module
-  parkingManager_init();
-  gateController_init();
-  networkMqtt_init();
-
-  Serial.println("-> He thong da khoi tao xong tat ca module!");
+  display_init();
+  slotManager_init(onSlotChanged);
+  gate_init(onGateEvent, onGateState);
+  for (uint8_t i = 1; i <= TOTAL_SLOTS; i++) display_showSlot(i, slotManager_isOccupied(i));
+  net_init(publishAllState, onRemoteCommand);
 }
 
 void loop() {
-  // Cập nhật chu trình xử lý của từng module (hoàn toàn Non-blocking)
-  gateController_update();
-  parkingManager_update();
-  networkMqtt_update();
+  slotManager_update();
+  gate_update();
+  display_update();
+  syncSummary();
+  net_update();
 }

@@ -7,5 +7,11 @@
 # Node-RED
 nodered/node_modules/
 nodered/*_cred.json
-nodered/.config*.json
+nodered/.config*.json*
 nodered/.npm/
+nodered/context/
+
+# Secrets
+include/secrets.h
+
+

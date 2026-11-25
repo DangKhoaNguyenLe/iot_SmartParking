@@ -1,155 +1,359 @@
 #include "network_mqtt.h"
 #include "config.h"
-#include "parking_manager.h"
-#include "gate_controller.h"
+#include "secrets.h"
 #include <WiFi.h>
-#include <PubSubClient.h>
+#include <MQTT.h>
 #include <ArduinoJson.h>
+#include <time.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
+#include <freertos/semphr.h>
 
-static WiFiClient espClient;
-static PubSubClient mqttClient(espClient);
+#if MQTT_USE_TLS
+  #include <WiFiClientSecure.h>
+  static WiFiClientSecure netClient;
+#else
+  static WiFiClient netClient;
+#endif
 
-static unsigned long last_publish_time = 0;
-static unsigned long last_mqtt_reconnect_time = 0;
-static unsigned long last_wifi_check_time = 0;
-static String client_id;
+static MQTTClient mqtt(512);
+static char clientId[32];
+static char bootId[12];
+static uint32_t eventSeq = 0;
 
-// Hàm xử lý bản tin Downlink nhận từ MQTT Broker
-static void onMqttMessage(char* topic, byte* payload, unsigned int length) {
-  String cmd = "";
-  for (unsigned int i = 0; i < length; i++) {
-    cmd += (char)payload[i];
+static ConnectedHandler onConnected = nullptr;
+static CommandHandler   onCommand   = nullptr;
+static uint32_t lastReconnectTry = 0, lastHeartbeat = 0;
+static bool wifiAnnounced = false;
+
+// Mutex bảo vệ thao tác hàng đợi và MQTT client giữa Core 1 (loop) và Core 0 (netTask)
+static SemaphoreHandle_t netMutex = nullptr;
+
+// ---- Hàng đợi lệnh Downlink (/gate/cmd) để thực thi trên Core 1 ----
+struct PendingCommand {
+  bool has;
+  char cmd[16];
+  char reqId[32];
+  char token[40];
+};
+static PendingCommand pendingCmd = {};
+static char lastReqId[32] = "";
+
+// ---- Bộ đệm vòng (Ring Buffer) lưu sự kiện (/event) khi mất kết nối mạng ----
+constexpr uint8_t EVENT_QUEUE_CAPACITY = 16;
+struct QueuedEvent {
+  char     id[24];
+  uint32_t seq;
+  char     type[20];
+  char     source[16];
+  uint32_t ts;
+};
+static QueuedEvent eventQueue[EVENT_QUEUE_CAPACITY];
+static uint8_t eqHead = 0, eqTail = 0, eqCount = 0;
+
+// ---- Hàng đợi gói tin State/ACK chờ gửi trên Core 0 ----
+constexpr uint8_t OUTBOX_CAPACITY = 16;
+struct OutboxMessage {
+  char topic[96];
+  char payload[256];
+  bool retained;
+  int  qos;
+};
+static OutboxMessage outbox[OUTBOX_CAPACITY];
+static uint8_t obHead = 0, obTail = 0, obCount = 0;
+static volatile bool needFullSync = false;
+
+static uint32_t nowTs() {
+  time_t t = time(nullptr);
+  return t > 1700000000 ? (uint32_t)t : (uint32_t)(millis() / 1000);
+}
+
+static void enqueueOutbox(const char* topic, JsonDocument& doc, bool retained, int qos) {
+  char buf[256];
+  if (measureJson(doc) >= sizeof(buf)) {
+    Serial.printf("[MQTT] Payload qua lon, bo qua: %s\n", topic);
+    return;
   }
-  cmd.trim();
-  cmd.toUpperCase();
+  serializeJson(doc, buf, sizeof(buf));
 
-  Serial.printf("[MQTT Sub] Topic: %s | Lenh: %s\n", topic, cmd.c_str());
-
-  if (String(topic) == T_GATE_CMD) {
-    if (cmd == "OPEN") {
-      // Kiểm tra 2 lớp (Fail-safe): Nếu bãi đầy thì từ chối mở barie
-      if (parkingManager_isFull()) {
-        Serial.println("[MQTT Downlink] TU CHOI OPEN: Bai do xe da day! (Fail-safe)");
-        mqttClient.publish(T_EVENT, "OPEN_DENIED_FULL", false);
-        parkingManager_beepAlert(6);
-      } else {
-        Serial.println("[MQTT Downlink] CHAP NHAN OPEN: Mo barie tu xa");
-        gateController_triggerArrival("MQTT Remote");
-        mqttClient.publish(T_GATE_ST, "OPEN", true);
+  if (netMutex) xSemaphoreTake(netMutex, portMAX_DELAY);
+  // Nếu trùng topic state retained trong hàng đợi thì ghi đè bản mới nhất
+  if (retained) {
+    for (uint8_t i = 0; i < obCount; i++) {
+      uint8_t idx = (obHead + i) % OUTBOX_CAPACITY;
+      if (strcmp(outbox[idx].topic, topic) == 0) {
+        strlcpy(outbox[idx].payload, buf, sizeof(outbox[idx].payload));
+        outbox[idx].qos = qos;
+        if (netMutex) xSemaphoreGive(netMutex);
+        return;
       }
-    } else if (cmd == "CLOSE") {
-      Serial.println("[MQTT Downlink] CHAP NHAN CLOSE: Dong barie tu xa");
-      gateController_closeGateRemote();
-      mqttClient.publish(T_GATE_ST, "CLOSED", true);
+    }
+  }
+  if (obCount == OUTBOX_CAPACITY) {
+    // Nhường chỗ cho bản tin mới nhất
+    obHead = (obHead + 1) % OUTBOX_CAPACITY;
+    obCount--;
+  }
+  OutboxMessage& m = outbox[obTail];
+  strlcpy(m.topic, topic, sizeof(m.topic));
+  strlcpy(m.payload, buf, sizeof(m.payload));
+  m.retained = retained;
+  m.qos = qos;
+  obTail = (obTail + 1) % OUTBOX_CAPACITY;
+  obCount++;
+  if (netMutex) xSemaphoreGive(netMutex);
+}
+
+static void enqueueEvent(const char* type, const char* source) {
+  if (netMutex) xSemaphoreTake(netMutex, portMAX_DELAY);
+  eventSeq++;
+  if (eqCount == EVENT_QUEUE_CAPACITY) {
+    // Bộ đệm đầy: bỏ sự kiện cũ nhất để giữ sự kiện mới
+    eqHead = (eqHead + 1) % EVENT_QUEUE_CAPACITY;
+    eqCount--;
+  }
+  QueuedEvent& ev = eventQueue[eqTail];
+  snprintf(ev.id, sizeof(ev.id), "%s-%lu", bootId, (unsigned long)eventSeq);
+  ev.seq = eventSeq;
+  strlcpy(ev.type, type, sizeof(ev.type));
+  strlcpy(ev.source, source, sizeof(ev.source));
+  ev.ts = nowTs();
+  eqTail = (eqTail + 1) % EVENT_QUEUE_CAPACITY;
+  eqCount++;
+  if (netMutex) xSemaphoreGive(netMutex);
+}
+
+// Callback MQTT (chạy ở ngữ cảnh mqtt.loop): chỉ xếp lệnh vào hàng đợi
+static void onMessage(String& topic, String& payload) {
+  if (topic != T_GATE_CMD) return;
+  JsonDocument doc;
+  if (deserializeJson(doc, payload)) {
+    Serial.println("[MQTT] Lenh khong phai JSON");
+    return;
+  }
+  if (netMutex) xSemaphoreTake(netMutex, portMAX_DELAY);
+  strlcpy(pendingCmd.cmd,   doc["cmd"]   | "", sizeof(pendingCmd.cmd));
+  strlcpy(pendingCmd.reqId, doc["reqId"] | "", sizeof(pendingCmd.reqId));
+  strlcpy(pendingCmd.token, doc["token"] | "", sizeof(pendingCmd.token));
+  pendingCmd.has = true;
+  if (netMutex) xSemaphoreGive(netMutex);
+}
+
+// Xử lý lệnh trên Core 1 (trong net_update) để an toàn luồng với gate_controller
+static void processCommandOnMainLoop() {
+  PendingCommand localCmd = {};
+  if (netMutex) xSemaphoreTake(netMutex, portMAX_DELAY);
+  if (pendingCmd.has) {
+    localCmd = pendingCmd;
+    pendingCmd.has = false;
+  }
+  if (netMutex) xSemaphoreGive(netMutex);
+
+  if (!localCmd.has) return;
+
+  // Khử trùng lặp QoS 1 theo reqId
+  if (localCmd.reqId[0] && strcmp(localCmd.reqId, lastReqId) == 0) return;
+  strlcpy(lastReqId, localCmd.reqId, sizeof(lastReqId));
+
+  const char* result = "INVALID";
+  // Kiểm tra khóa xác thực CMD_AUTH_TOKEN (nếu được cấu hình)
+  if (strlen(CMD_AUTH_TOKEN) > 0 && strcmp(localCmd.token, CMD_AUTH_TOKEN) != 0) {
+    result = "UNAUTHORIZED";
+    Serial.printf("[MQTT Security] Tu choi lenh %s (%s): Sai token xac thuc!\n",
+                  localCmd.cmd, localCmd.reqId);
+  } else {
+    result = onCommand ? onCommand(localCmd.cmd) : "INVALID";
+    Serial.printf("[MQTT] Lenh %s (%s) -> %s\n", localCmd.cmd, localCmd.reqId, result);
+  }
+
+  JsonDocument doc;
+  doc["reqId"]  = localCmd.reqId;
+  doc["cmd"]    = localCmd.cmd;
+  doc["result"] = result;
+  doc["ts"]     = nowTs();
+  enqueueOutbox(T_GATE_ACK, doc, false, 1);
+}
+
+// Xả hàng đợi Outbox và Event Ring Buffer khi đang có kết nối MQTT
+static void flushQueues() {
+  while (mqtt.connected()) {
+    OutboxMessage msg;
+    bool hasOutbox = false;
+
+    if (netMutex) xSemaphoreTake(netMutex, portMAX_DELAY);
+    if (obCount > 0) {
+      msg = outbox[obHead];
+      obHead = (obHead + 1) % OUTBOX_CAPACITY;
+      obCount--;
+      hasOutbox = true;
+    }
+    if (netMutex) xSemaphoreGive(netMutex);
+
+    if (!hasOutbox) break;
+
+    if (mqtt.publish(msg.topic, msg.payload, strlen(msg.payload), msg.retained, msg.qos)) {
+      Serial.printf("[MQTT Uplink] %s -> %s\n", msg.topic, msg.payload);
+    } else {
+      // Nếu gửi thất bại do vừa rớt mạng, dừng xả
+      break;
+    }
+  }
+
+  while (mqtt.connected()) {
+    QueuedEvent ev;
+    bool hasEv = false;
+
+    if (netMutex) xSemaphoreTake(netMutex, portMAX_DELAY);
+    if (eqCount > 0) {
+      ev = eventQueue[eqHead];
+      hasEv = true;
+    }
+    if (netMutex) xSemaphoreGive(netMutex);
+
+    if (!hasEv) break;
+
+    JsonDocument d;
+    d["id"]     = ev.id;
+    d["seq"]    = ev.seq;
+    d["type"]   = ev.type;
+    d["source"] = ev.source;
+    d["ts"]     = ev.ts;
+    char buf[192];
+    size_t n = serializeJson(d, buf, sizeof(buf));
+
+    if (mqtt.publish(T_EVENT, buf, n, false, 1)) {
+      Serial.printf("[MQTT Event] %s -> %s\n", T_EVENT, buf);
+      if (netMutex) xSemaphoreTake(netMutex, portMAX_DELAY);
+      if (eqCount > 0) {
+        eqHead = (eqHead + 1) % EVENT_QUEUE_CAPACITY;
+        eqCount--;
+      }
+      if (netMutex) xSemaphoreGive(netMutex);
+    } else {
+      // Mất kết nối giữa chừng: giữ nguyên sự kiện trong Ring Buffer để gửi lại lần sau
+      break;
     }
   }
 }
 
-// Kết nối lại MQTT Broker (Hoàn toàn phi chặn)
-static void reconnectMqtt() {
-  if (WiFi.status() != WL_CONNECTED) {
+static void connectMqtt() {
+  uint32_t now = millis();
+  if (now - lastReconnectTry < MQTT_RETRY_MS) return;
+  lastReconnectTry = now;
+
+  Serial.printf("[MQTT] Ket noi %s:%d ...\n", MQTT_HOST, MQTT_PORT);
+  bool ok = strlen(MQTT_USER) ? mqtt.connect(clientId, MQTT_USER, MQTT_PASS)
+                              : mqtt.connect(clientId);
+  if (!ok) {
+    Serial.printf("[MQTT] That bai, lastError=%d returnCode=%d\n",
+                  (int)mqtt.lastError(), (int)mqtt.returnCode());
     return;
   }
+  Serial.println("[MQTT] Da ket noi");
+  mqtt.publish(T_ONLINE, "online", true, 1);
+  mqtt.subscribe(T_GATE_CMD, 1);
+  needFullSync = true;   // Báo cho Core 1 đồng bộ lại state
+}
 
-  unsigned long current_time = millis();
-  if (current_time - last_mqtt_reconnect_time < 5000) {
-    return; // Chỉ thử lại mỗi 5 giây để không nghẽn CPU
-  }
-  last_mqtt_reconnect_time = current_time;
+// Tác vụ mạng chạy riêng trên Core 0 để mqtt.connect() / TLS không bao giờ chặn cảm biến & Barie ở Core 1
+static void netWorkerTask(void* param) {
+  for (;;) {
+    if (WiFi.status() != WL_CONNECTED) {
+      wifiAnnounced = false;
+      vTaskDelay(pdMS_TO_TICKS(200));
+      continue;
+    }
+    if (!wifiAnnounced) {
+      wifiAnnounced = true;
+      Serial.printf("[WiFi] IP: %s\n", WiFi.localIP().toString().c_str());
+    }
+    if (!mqtt.connected()) {
+      connectMqtt();
+      vTaskDelay(pdMS_TO_TICKS(100));
+      continue;
+    }
 
-  Serial.printf("[MQTT] Dang ket noi Broker %s:%d...\n", MQTT_HOST, MQTT_PORT);
+    mqtt.loop();
+    flushQueues();
 
-  // Cấu hình Last Will and Testament (LWT):
-  // Khi ESP32 mất kết nối bất thường, Broker sẽ tự phát "offline" (retain = true)
-  if (mqttClient.connect(client_id.c_str(), T_ONLINE, 0, true, "offline")) {
-    Serial.println("[MQTT] -> KET NOI THANH CONG BROKER!");
-    // Báo trạng thái online
-    mqttClient.publish(T_ONLINE, "online", true);
+    uint32_t now = millis();
+    if (now - lastHeartbeat >= HEARTBEAT_INTERVAL) {
+      lastHeartbeat = now;
+      JsonDocument d;
+      d["uptime"] = now / 1000;
+      d["rssi"]   = WiFi.RSSI();
+      d["heap"]   = ESP.getFreeHeap();
+      d["ts"]     = nowTs();
+      enqueueOutbox(T_HEARTBEAT, d, false, 0);
+    }
 
-    // Đăng ký nhận lệnh điều khiển từ xa
-    mqttClient.subscribe(T_GATE_CMD);
-    Serial.printf("[MQTT] Da subscribe topic dieu khien: %s\n", T_GATE_CMD);
-
-    // Gửi ngay trạng thái hiện tại
-    networkMqtt_publishStatus();
-  } else {
-    Serial.printf("[MQTT] Ket noi that bai, ma loi rc = %d. Se thu lai sau 5s.\n", mqttClient.state());
+    vTaskDelay(pdMS_TO_TICKS(15));
   }
 }
 
-void networkMqtt_init() {
-  // Tạo Client ID ngẫu nhiên để không bị xung đột trên broker công cộng
-  randomSeed(micros());
-  client_id = "esp32-nhom19-parking-" + String(random(0xffff), HEX);
+void net_init(ConnectedHandler connected, CommandHandler command) {
+  onConnected = connected;
+  onCommand   = command;
+  netMutex    = xSemaphoreCreateMutex();
 
-  // 1. Khởi tạo Wi-Fi (Wokwi-GUEST ảo)
+  uint16_t macTail = (uint16_t)(ESP.getEfuseMac() & 0xFFFF);
+  snprintf(clientId, sizeof(clientId), "esp32-%s-%04x", LOT_ID, (unsigned)macTail);
+  randomSeed(micros());
+  snprintf(bootId, sizeof(bootId), "%04x%04x", (unsigned)macTail, (unsigned)random(0xFFFF));
+
   WiFi.mode(WIFI_STA);
   WiFi.begin(WIFI_SSID, WIFI_PASS, WIFI_CHANNEL);
-  Serial.printf("[WiFi] Dang ket noi vao mang %s (Channel %d)...\n", WIFI_SSID, WIFI_CHANNEL);
+  configTime(7 * 3600, 0, "pool.ntp.org", "time.google.com");   // GMT+7
 
-  // 2. Cấu hình MQTT
-  mqttClient.setServer(MQTT_HOST, MQTT_PORT);
-  mqttClient.setCallback(onMqttMessage);
+#if MQTT_USE_TLS
+  netClient.setCACert(MQTT_ROOT_CA);
+#endif
+  mqtt.begin(MQTT_HOST, MQTT_PORT, netClient);
+  mqtt.setOptions(15 /*keepalive s*/, true /*cleanSession*/, 2000 /*timeout ms*/);
+  mqtt.setWill(T_ONLINE, "offline", true, 1);
+  mqtt.onMessage(onMessage);
+
+  // Ghim tác vụ mạng sang Core 0 (PRO_CPU), để Core 1 (APP_CPU) chuyên xử lý cảm biến & Barie
+  xTaskCreatePinnedToCore(netWorkerTask, "mqtt_net_task", 8192, nullptr, 1, nullptr, 0);
 }
 
-void networkMqtt_update() {
-  unsigned long current_time = millis();
-
-  // Kiểm tra trạng thái Wi-Fi định kỳ
-  if (WiFi.status() == WL_CONNECTED) {
-    static bool wifi_connected_announced = false;
-    if (!wifi_connected_announced) {
-      Serial.printf("[WiFi] Da ket noi thanh cong! IP: %s\n", WiFi.localIP().toString().c_str());
-      wifi_connected_announced = true;
-    }
-
-    // Duy trì kết nối MQTT
-    if (!mqttClient.connected()) {
-      reconnectMqtt();
-    } else {
-      mqttClient.loop();
-
-      // Gửi Telemetry định kỳ mỗi 2 giây
-      if (current_time - last_publish_time >= MQTT_PUBLISH_INTERVAL) {
-        last_publish_time = current_time;
-        networkMqtt_publishStatus();
-      }
-    }
-  } else {
-    // Wi-Fi chưa kết nối
-    if (current_time - last_wifi_check_time >= 5000) {
-      last_wifi_check_time = current_time;
-      Serial.println("[WiFi] Dang cho ket noi mang Wokwi-GUEST...");
-    }
+void net_update() {
+  if (needFullSync) {
+    needFullSync = false;
+    if (onConnected) onConnected();
   }
+  processCommandOnMainLoop();
 }
 
-void networkMqtt_publishStatus() {
-  if (!mqttClient.connected()) {
-    return;
-  }
+bool net_isConnected() { return mqtt.connected(); }
 
-  // Đóng gói bản tin JSON chuẩn theo Hướng dẫn Tuần 4
-  JsonDocument doc;
-  doc["slot1"] = parkingManager_isSlotOccupied(1) ? 1 : 0;
-  doc["slot2"] = parkingManager_isSlotOccupied(2) ? 1 : 0;
-  doc["slot3"] = parkingManager_isSlotOccupied(3) ? 1 : 0;
-  doc["free"]  = parkingManager_getAvailableSlots();
-  doc["gate"]  = gateController_isBarrierOpen() ? "OPEN" : "CLOSED";
-  doc["dist"]  = gateController_getDistance();
-
-  char buffer[160];
-  size_t len = serializeJson(doc, buffer, sizeof(buffer));
-
-  // 1. Publish Telemetry trạng thái lên topic status
-  mqttClient.publish(T_STATUS, (const uint8_t*)buffer, len, false);
-
-  // 2. Publish trạng thái cổng Barie lên gate/status (Retain = true)
-  mqttClient.publish(T_GATE_ST, gateController_isBarrierOpen() ? "OPEN" : "CLOSED", true);
-
-  Serial.printf("[MQTT Uplink] %s -> %s\n", T_STATUS, buffer);
+void net_publishSlot(uint8_t id, bool occupied) {
+  char topic[96];
+  snprintf(topic, sizeof(topic), T_SLOT_FMT, id);
+  JsonDocument d;
+  d["id"]       = id;
+  d["occupied"] = occupied;
+  d["ts"]       = nowTs();
+  enqueueOutbox(topic, d, true, 1);
 }
 
-bool networkMqtt_isConnected() {
-  return mqttClient.connected();
+void net_publishSummary(uint8_t total, uint8_t occupied, uint8_t pending, uint8_t available) {
+  JsonDocument d;
+  d["total"]     = total;
+  d["occupied"]  = occupied;
+  d["pending"]   = pending;
+  d["available"] = available;
+  d["ts"]        = nowTs();
+  enqueueOutbox(T_SUMMARY, d, true, 1);
+}
+
+void net_publishGateState(bool open) {
+  JsonDocument d;
+  d["state"] = open ? "OPEN" : "CLOSED";
+  d["ts"]    = nowTs();
+  enqueueOutbox(T_GATE_STATE, d, true, 1);
+}
+
+void net_publishEvent(const char* type, const char* source) {
+  enqueueEvent(type, source);
 }

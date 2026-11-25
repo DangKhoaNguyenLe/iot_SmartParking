@@ -1,33 +1,19 @@
-#ifndef GATE_CONTROLLER_H
-#define GATE_CONTROLLER_H
-
+#pragma once
 #include <Arduino.h>
 
-// Khởi tạo cảm biến siêu âm, nút nhấn và động cơ Servo
-void gateController_init();
+enum class GateResult : uint8_t { OK, DENIED_FULL, BUSY };
 
-// Cập nhật vòng lặp: quản lý timer barie, đọc cảm biến siêu âm, nút nhấn và auto traffic
-void gateController_update();
+typedef void (*GateEventCallback)(const char* type, const char* source);
+typedef void (*GateStateCallback)(bool open);
 
-// Kích hoạt chu trình xe đến cổng từ nguồn bất kỳ (Cảm biến, Nút bấm, hoặc Auto)
-void gateController_triggerArrival(const char *source);
-
-// Kích hoạt chu trình xe rời bãi qua cổng (Mở Barie + Giải phóng 1 ô đỗ)
-void gateController_triggerExit(const char *source);
-
-// Kiểm tra xem Barie hiện đang mở hay đóng
-bool gateController_isBarrierOpen();
-
-// Bật/tắt chế độ tự động sinh xe đến theo chu kỳ
-void gateController_setAutoTraffic(bool enable);
-
-// Lấy khoảng cách đo được gần nhất từ cảm biến siêu âm (cm)
-int gateController_getDistance();
-
-// Mở barie thủ công từ xa (qua MQTT)
-void gateController_openGateRemote();
-
-// Đóng barie thủ công từ xa (qua MQTT)
-void gateController_closeGateRemote();
-
-#endif // GATE_CONTROLLER_H
+void        gate_init(GateEventCallback onEvent, GateStateCallback onState);
+void        gate_update();
+GateResult  gate_requestEntry(const char* source);
+GateResult  gate_requestExit(const char* source);
+void        gate_forceClose(const char* source);
+void        gate_notifySlotOccupied();      // slot_manager báo có ô vừa có xe → giảm pending
+bool        gate_isOpen();
+uint8_t     gate_getPendingEntries();
+uint8_t     gate_getAvailable();            // chỗ trống thực sự cho xe mới
+int         gate_getDistance();
+const char* gateResultToString(GateResult r);

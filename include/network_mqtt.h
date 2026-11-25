@@ -1,18 +1,13 @@
-#ifndef NETWORK_MQTT_H
-#define NETWORK_MQTT_H
-
+#pragma once
 #include <Arduino.h>
 
-// Khởi tạo Wi-Fi và cấu hình MQTT Client
-void networkMqtt_init();
+typedef void (*ConnectedHandler)();
+typedef const char* (*CommandHandler)(const char* cmd);   // trả về chuỗi kết quả cho ACK
 
-// Cập nhật vòng lặp: duy trì kết nối Wi-Fi/MQTT và gửi telemetry định kỳ (2 giây)
-void networkMqtt_update();
-
-// Gửi ngay lập tức trạng thái bãi đỗ khi có sự kiện xe vào/ra
-void networkMqtt_publishStatus();
-
-// Kiểm tra trạng thái kết nối MQTT
-bool networkMqtt_isConnected();
-
-#endif // NETWORK_MQTT_H
+void net_init(ConnectedHandler onConnected, CommandHandler onCommand);
+void net_update();
+bool net_isConnected();
+void net_publishSlot(uint8_t slotId, bool occupied);
+void net_publishSummary(uint8_t total, uint8_t occupied, uint8_t pending, uint8_t available);
+void net_publishGateState(bool open);
+void net_publishEvent(const char* type, const char* source);

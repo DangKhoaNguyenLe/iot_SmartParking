@@ -1,571 +1,772 @@
 [
-  {
-    "id": "tab_parking",
-    "type": "tab",
-    "label": "Smart Parking IoT - Nhóm 19",
-    "disabled": false,
-    "info": "Middleware & Dashboard cho Bãi đỗ xe thông minh IoT (Tầng 3 & Tầng 4)"
-  },
-  {
-    "id": "mqtt_broker_hivemq",
-    "type": "mqtt-broker",
-    "name": "HiveMQ Public Broker",
-    "broker": "broker.hivemq.com",
-    "port": "1883",
-    "clientid": "nodered-nhom19-smartparking",
-    "autoConnect": true,
-    "usetls": false,
-    "protocolVersion": "4",
-    "keepalive": "30",
-    "cleansession": true,
-    "autoUnsubscribe": true,
-    "birthTopic": "",
-    "birthQos": "0",
-    "birthPayload": "",
-    "birthMsg": {},
-    "closeTopic": "",
-    "closeQos": "0",
-    "closePayload": "",
-    "closeMsg": {},
-    "willTopic": "",
-    "willQos": "0",
-    "willPayload": "",
-    "willMsg": {},
-    "userProps": "",
-    "sessionExpiry": ""
-  },
-  {
-    "id": "ui_tab_parking",
-    "type": "ui_tab",
-    "name": "Bãi Đỗ Xe",
-    "icon": "dashboard",
-    "order": 1,
-    "disabled": false,
-    "hidden": false
-  },
-  {
-    "id": "ui_grp_overview",
-    "type": "ui_group",
-    "name": "Tổng Quan Bãi Xe",
-    "tab": "ui_tab_parking",
-    "order": 1,
-    "disp": true,
-    "width": "6",
-    "collapse": false
-  },
-  {
-    "id": "ui_grp_slots",
-    "type": "ui_group",
-    "name": "Trạng Thái 3 Ô Đỗ",
-    "tab": "ui_tab_parking",
-    "order": 2,
-    "disp": true,
-    "width": "6",
-    "collapse": false
-  },
-  {
-    "id": "ui_grp_control",
-    "type": "ui_group",
-    "name": "Điều Khiển Barie Từ Xa",
-    "tab": "ui_tab_parking",
-    "order": 3,
-    "disp": true,
-    "width": "6",
-    "collapse": false
-  },
-  {
-    "id": "ui_grp_stats",
-    "type": "ui_group",
-    "name": "Thống Kê Hoạt Động (Rule 1)",
-    "tab": "ui_tab_parking",
-    "order": 4,
-    "disp": true,
-    "width": "6",
-    "collapse": false
-  },
-  {
-    "id": "mqtt_in_status",
-    "type": "mqtt in",
-    "z": "tab_parking",
-    "name": "Nhận Telemetry ESP32",
-    "topic": "huit/nhom19/parking/status",
-    "qos": "0",
-    "datatype": "json",
-    "broker": "mqtt_broker_hivemq",
-    "nl": false,
-    "rap": true,
-    "rh": 0,
-    "inputs": 0,
-    "x": 160,
-    "y": 140,
-    "wires": [["func_process_status"]]
-  },
-  {
-    "id": "func_process_status",
-    "type": "function",
-    "z": "tab_parking",
-    "name": "Xử Lý Trạng Thái & Bóc Tách",
-    "func": "const s = msg.payload;\nflow.set('lastSeen', Date.now());\nflow.set('free', s.free);\nflow.set('slot1', s.slot1);\nflow.set('slot2', s.slot2);\nflow.set('slot3', s.slot3);\nflow.set('gate', s.gate);\n\nreturn [\n  { payload: s.free },\n  { payload: s.slot1 === 0 ? '🟢 TRỐNG' : '🔴 CÓ XE' },\n  { payload: s.slot2 === 0 ? '🟢 TRỐNG' : '🔴 CÓ XE' },\n  { payload: s.slot3 === 0 ? '🟢 TRỐNG' : '🔴 CÓ XE' },\n  { payload: s.gate === 'OPEN' ? '🟢 ĐANG MỞ' : '🔴 ĐANG ĐÓNG' },\n  { payload: s }\n];",
-    "outputs": 6,
-    "timeout": 0,
-    "noerr": 0,
-    "initialize": "",
-    "finalize": "",
-    "libs": [],
-    "x": 450,
-    "y": 140,
-    "wires": [
-      ["ui_gauge_free"],
-      ["ui_text_slot1"],
-      ["ui_text_slot2"],
-      ["ui_text_slot3"],
-      ["ui_text_gate"],
-      ["func_rule1_log", "func_rule2_alert"]
-    ]
-  },
-  {
-    "id": "ui_gauge_free",
-    "type": "ui_gauge",
-    "z": "tab_parking",
-    "name": "Số Chỗ Trống",
-    "group": "ui_grp_overview",
-    "order": 1,
-    "width": 6,
-    "height": 4,
-    "gtype": "gage",
-    "title": "Chỗ Trống Hiện Tại",
-    "label": "ô trống",
-    "format": "{{value}} / 3",
-    "min": 0,
-    "max": 3,
-    "colors": ["#ca3838", "#e6e600", "#5bca38"],
-    "seg1": "0",
-    "seg2": "1",
-    "className": "",
-    "x": 760,
-    "y": 80,
-    "wires": []
-  },
-  {
-    "id": "ui_text_slot1",
-    "type": "ui_text",
-    "z": "tab_parking",
-    "group": "ui_grp_slots",
-    "order": 1,
-    "width": 6,
-    "height": 1,
-    "name": "Ô Đỗ 1",
-    "label": "Ô Đỗ Số 1:",
-    "format": "{{msg.payload}}",
-    "layout": "row-spread",
-    "className": "",
-    "x": 740,
-    "y": 120,
-    "wires": []
-  },
-  {
-    "id": "ui_text_slot2",
-    "type": "ui_text",
-    "z": "tab_parking",
-    "group": "ui_grp_slots",
-    "order": 2,
-    "width": 6,
-    "height": 1,
-    "name": "Ô Đỗ 2",
-    "label": "Ô Đỗ Số 2:",
-    "format": "{{msg.payload}}",
-    "layout": "row-spread",
-    "className": "",
-    "x": 740,
-    "y": 160,
-    "wires": []
-  },
-  {
-    "id": "ui_text_slot3",
-    "type": "ui_text",
-    "z": "tab_parking",
-    "group": "ui_grp_slots",
-    "order": 3,
-    "width": 6,
-    "height": 1,
-    "name": "Ô Đỗ 3",
-    "label": "Ô Đỗ Số 3:",
-    "format": "{{msg.payload}}",
-    "layout": "row-spread",
-    "className": "",
-    "x": 740,
-    "y": 200,
-    "wires": []
-  },
-  {
-    "id": "ui_text_gate",
-    "type": "ui_text",
-    "z": "tab_parking",
-    "group": "ui_grp_overview",
-    "order": 2,
-    "width": 6,
-    "height": 1,
-    "name": "Trạng Thái Barie",
-    "label": "Cổng Barie:",
-    "format": "{{msg.payload}}",
-    "layout": "row-spread",
-    "className": "",
-    "x": 770,
-    "y": 240,
-    "wires": []
-  },
-  {
-    "id": "func_rule1_log",
-    "type": "function",
-    "z": "tab_parking",
-    "name": "Rule 1: Đếm Xe & Ghi Log CSV",
-    "func": "const prev = context.get('prev');\nconst cur  = msg.payload.free;\ncontext.set('prev', cur);\n\nif (prev === undefined || prev === cur) return null;\n\nconst ev = cur < prev ? 'VAO' : 'RA';\nconst totalIn = (context.get('totalIn') || 0) + (ev === 'VAO' ? 1 : 0);\nconst totalOut = (context.get('totalOut') || 0) + (ev === 'RA' ? 1 : 0);\ncontext.set('totalIn', totalIn);\ncontext.set('totalOut', totalOut);\nflow.set('totalIn', totalIn);\nflow.set('totalOut', totalOut);\n\nconst timestamp = new Date().toISOString();\nconst logLine = `${timestamp},${ev},free=${cur},tongVao=${totalIn},tongRa=${totalOut}\\n`;\n\nreturn [\n  { payload: logLine },\n  { payload: `${totalIn} lượt xe` },\n  { payload: `${totalOut} lượt xe` }\n];",
-    "outputs": 3,
-    "timeout": 0,
-    "noerr": 0,
-    "initialize": "",
-    "finalize": "",
-    "libs": [],
-    "x": 460,
-    "y": 300,
-    "wires": [
-      ["file_log_csv", "debug_rule1"],
-      ["ui_text_total_in"],
-      ["ui_text_total_out"]
-    ]
-  },
-  {
-    "id": "file_log_csv",
-    "type": "file",
-    "z": "tab_parking",
-    "name": "Ghi Log parking_log.csv",
-    "filename": "logs/parking_log.csv",
-    "filenameType": "str",
-    "appendNewline": false,
-    "createDir": true,
-    "overwriteFile": "false",
-    "encoding": "utf8",
-    "x": 790,
-    "y": 300,
-    "wires": [[]]
-  },
-  {
-    "id": "ui_text_total_in",
-    "type": "ui_text",
-    "z": "tab_parking",
-    "group": "ui_grp_stats",
-    "order": 1,
-    "width": 6,
-    "height": 1,
-    "name": "Tổng Lượt Vào",
-    "label": "Tổng Xe Đã Vào:",
-    "format": "{{msg.payload}}",
-    "layout": "row-spread",
-    "className": "",
-    "x": 760,
-    "y": 340,
-    "wires": []
-  },
-  {
-    "id": "ui_text_total_out",
-    "type": "ui_text",
-    "z": "tab_parking",
-    "group": "ui_grp_stats",
-    "order": 2,
-    "width": 6,
-    "height": 1,
-    "name": "Tổng Lượt Ra",
-    "label": "Tổng Xe Đã Ra:",
-    "format": "{{msg.payload}}",
-    "layout": "row-spread",
-    "className": "",
-    "x": 760,
-    "y": 380,
-    "wires": []
-  },
-  {
-    "id": "debug_rule1",
-    "type": "debug",
-    "z": "tab_parking",
-    "name": "Log Rule 1 Event",
-    "active": true,
-    "tosidebar": true,
-    "console": false,
-    "tostatus": false,
-    "complete": "payload",
-    "targetType": "msg",
-    "statusVal": "",
-    "statusType": "auto",
-    "x": 770,
-    "y": 420,
-    "wires": []
-  },
-  {
-    "id": "func_rule2_alert",
-    "type": "function",
-    "z": "tab_parking",
-    "name": "Rule 2: Bãi Đầy Quá 30s Cảnh Báo",
-    "func": "const THRESHOLD_MS = 30 * 1000;\nconst free = msg.payload.free;\nlet fullSince = context.get('fullSince') || null;\nlet alerted   = context.get('alerted')   || false;\n\nif (free === 0) {\n  if (!fullSince) {\n    fullSince = Date.now();\n    context.set('fullSince', fullSince);\n  }\n  if (!alerted && (Date.now() - fullSince >= THRESHOLD_MS)) {\n    context.set('alerted', true);\n    return [\n      { payload: 'CẢNH BÁO: Bãi xe đã đầy chỗ liên tục quá 30 giây!', topic: 'FULL_ALERT' }\n    ];\n  }\n} else {\n  context.set('fullSince', null);\n  if (alerted) {\n    context.set('alerted', false);\n    return [\n      { payload: 'THÔNG BÁO: Bãi xe đã có chỗ trống trở lại!', topic: 'CLEARED_ALERT' }\n    ];\n  }\n}\nreturn null;",
-    "outputs": 1,
-    "timeout": 0,
-    "noerr": 0,
-    "initialize": "",
-    "finalize": "",
-    "libs": [],
-    "x": 470,
-    "y": 480,
-    "wires": [["ui_toast_alert", "mqtt_out_alert", "debug_rule2"]]
-  },
-  {
-    "id": "ui_toast_alert",
-    "type": "ui_toast",
-    "z": "tab_parking",
-    "position": "top right",
-    "displayTime": "8",
-    "highlight": "",
-    "sendall": true,
-    "outputs": 0,
-    "ok": "Đã hiểu",
-    "cancel": "",
-    "raw": false,
-    "className": "",
-    "topic": "",
-    "name": "Thông Báo Cảnh Báo",
-    "x": 780,
-    "y": 480,
-    "wires": []
-  },
-  {
-    "id": "mqtt_out_alert",
-    "type": "mqtt out",
-    "z": "tab_parking",
-    "name": "Publish Alert",
-    "topic": "huit/nhom19/parking/alert",
-    "qos": "0",
-    "retain": "false",
-    "respTopic": "",
-    "contentType": "",
-    "userProps": "",
-    "correl": "",
-    "expiry": "",
-    "broker": "mqtt_broker_hivemq",
-    "x": 750,
-    "y": 520,
-    "wires": []
-  },
-  {
-    "id": "debug_rule2",
-    "type": "debug",
-    "z": "tab_parking",
-    "name": "Log Rule 2 Alert",
-    "active": true,
-    "tosidebar": true,
-    "console": false,
-    "tostatus": false,
-    "complete": "payload",
-    "targetType": "msg",
-    "statusVal": "",
-    "statusType": "auto",
-    "x": 760,
-    "y": 560,
-    "wires": []
-  },
-  {
-    "id": "inject_heartbeat",
-    "type": "inject",
-    "z": "tab_parking",
-    "name": "Chu kỳ 5s Heartbeat",
-    "props": [{"p": "payload"}],
-    "repeat": "5",
-    "crontab": "",
-    "once": true,
-    "onceDelay": 0.1,
-    "topic": "",
-    "payload": "",
-    "payloadType": "date",
-    "x": 170,
-    "y": 640,
-    "wires": [["func_heartbeat"]]
-  },
-  {
-    "id": "func_heartbeat",
-    "type": "function",
-    "z": "tab_parking",
-    "name": "Kiểm Tra Heartbeat Mất Mạng",
-    "func": "const last = flow.get('lastSeen') || 0;\nconst now = Date.now();\nconst offline = (last === 0) || (now - last > 10000);\nconst was = context.get('offline') || false;\ncontext.set('offline', offline);\n\nconst statusMsg = {\n  payload: offline ? '🔴 MẤT KẾT NỐI (OFFLINE)' : '🟢 ONLINE (HOẠT ĐỘNG)'\n};\n\nif (offline && !was) {\n  return [statusMsg, { payload: 'CẢNH BÁO: ESP32 mất tín hiệu quá 10 giây!', topic: 'OFFLINE' }];\n}\nreturn [statusMsg, null];",
-    "outputs": 2,
-    "timeout": 0,
-    "noerr": 0,
-    "initialize": "",
-    "finalize": "",
-    "libs": [],
-    "x": 450,
-    "y": 640,
-    "wires": [["ui_text_conn_status"], ["ui_toast_alert"]]
-  },
-  {
-    "id": "ui_text_conn_status",
-    "type": "ui_text",
-    "z": "tab_parking",
-    "group": "ui_grp_overview",
-    "order": 3,
-    "width": 6,
-    "height": 1,
-    "name": "Kết Nối Thiết Bị",
-    "label": "Trạng Thái Kết Nối:",
-    "format": "{{msg.payload}}",
-    "layout": "row-spread",
-    "className": "",
-    "x": 760,
-    "y": 620,
-    "wires": []
-  },
-  {
-    "id": "mqtt_in_lwt",
-    "type": "mqtt in",
-    "z": "tab_parking",
-    "name": "LWT Online/Offline",
-    "topic": "huit/nhom19/parking/online",
-    "qos": "0",
-    "datatype": "utf8",
-    "broker": "mqtt_broker_hivemq",
-    "nl": false,
-    "rap": true,
-    "rh": 0,
-    "inputs": 0,
-    "x": 160,
-    "y": 700,
-    "wires": [["func_lwt_process"]]
-  },
-  {
-    "id": "func_lwt_process",
-    "type": "function",
-    "z": "tab_parking",
-    "name": "Xử Lý LWT",
-    "func": "const status = msg.payload.trim();\nif (status === 'online') {\n  return [{ payload: '🟢 ONLINE (HOẠT ĐỘNG)' }];\n} else {\n  return [{ payload: '🔴 MẤT KẾT NỐI (OFFLINE)' }];\n}",
-    "outputs": 1,
-    "timeout": 0,
-    "noerr": 0,
-    "initialize": "",
-    "finalize": "",
-    "libs": [],
-    "x": 420,
-    "y": 700,
-    "wires": [["ui_text_conn_status"]]
-  },
-  {
-    "id": "ui_btn_open",
-    "type": "ui_button",
-    "z": "tab_parking",
-    "name": "Nút Mở Barie",
-    "group": "ui_grp_control",
-    "order": 1,
-    "width": 3,
-    "height": 1,
-    "passthru": false,
-    "label": "MỞ BARIE",
-    "tooltip": "Mở thanh chắn Barie từ xa",
-    "color": "#ffffff",
-    "bgcolor": "#28a745",
-    "className": "",
-    "icon": "fa-arrow-up",
-    "payload": "OPEN",
-    "payloadType": "str",
-    "topic": "topic",
-    "topicType": "msg",
-    "x": 150,
-    "y": 780,
-    "wires": [["func_validate_cmd"]]
-  },
-  {
-    "id": "ui_btn_close",
-    "type": "ui_button",
-    "z": "tab_parking",
-    "name": "Nút Đóng Barie",
-    "group": "ui_grp_control",
-    "order": 2,
-    "width": 3,
-    "height": 1,
-    "passthru": false,
-    "label": "ĐÓNG BARIE",
-    "tooltip": "Đóng thanh chắn Barie từ xa",
-    "color": "#ffffff",
-    "bgcolor": "#dc3545",
-    "className": "",
-    "icon": "fa-arrow-down",
-    "payload": "CLOSE",
-    "payloadType": "str",
-    "topic": "topic",
-    "topicType": "msg",
-    "x": 160,
-    "y": 820,
-    "wires": [["func_validate_cmd"]]
-  },
-  {
-    "id": "func_validate_cmd",
-    "type": "function",
-    "z": "tab_parking",
-    "name": "Validate Lệnh (Fail-Safe 2 Lớp)",
-    "func": "const free = flow.get('free');\nif (msg.payload === 'OPEN' && free === 0) {\n  node.warn('Từ chối lệnh OPEN: Bãi xe đã đầy! (Fail-safe Tầng 3)');\n  return [null, { payload: 'Từ chối mở: Bãi đỗ xe đã đầy chỗ!', topic: 'DENIED' }];\n}\nreturn [msg, null];",
-    "outputs": 2,
-    "timeout": 0,
-    "noerr": 0,
-    "initialize": "",
-    "finalize": "",
-    "libs": [],
-    "x": 470,
-    "y": 800,
-    "wires": [["mqtt_out_gate_cmd"], ["ui_toast_alert"]]
-  },
-  {
-    "id": "mqtt_out_gate_cmd",
-    "type": "mqtt out",
-    "z": "tab_parking",
-    "name": "Gửi Lệnh gate/command",
-    "topic": "huit/nhom19/parking/gate/command",
-    "qos": "0",
-    "retain": "false",
-    "respTopic": "",
-    "contentType": "",
-    "userProps": "",
-    "correl": "",
-    "expiry": "",
-    "broker": "mqtt_broker_hivemq",
-    "x": 780,
-    "y": 780,
-    "wires": []
-  },
-  {
-    "id": "mqtt_in_event",
-    "type": "mqtt in",
-    "z": "tab_parking",
-    "name": "Nhận Event Từ ESP32",
-    "topic": "huit/nhom19/parking/event",
-    "qos": "0",
-    "datatype": "utf8",
-    "broker": "mqtt_broker_hivemq",
-    "nl": false,
-    "rap": true,
-    "rh": 0,
-    "inputs": 0,
-    "x": 170,
-    "y": 880,
-    "wires": [["func_event_toast"]]
-  },
-  {
-    "id": "func_event_toast",
-    "type": "function",
-    "z": "tab_parking",
-    "name": "Xử Lý Sự Kiện Từ ESP32",
-    "func": "if (msg.payload === 'OPEN_DENIED_FULL') {\n  return { payload: 'ESP32 Báo: Từ chối xe vào vì bãi đã đầy!', topic: 'EVENT' };\n}\nreturn msg;",
-    "outputs": 1,
-    "timeout": 0,
-    "noerr": 0,
-    "initialize": "",
-    "finalize": "",
-    "libs": [],
-    "x": 460,
-    "y": 880,
-    "wires": [["ui_toast_alert"]]
-  }
+    {
+        "id": "tab_parking",
+        "type": "tab",
+        "label": "Smart Parking IoT - Nhóm 19",
+        "disabled": false,
+        "info": "Hệ thống quản lý bãi đỗ xe thông minh IoT"
+    },
+    {
+        "id": "mqtt_broker_hivemq",
+        "type": "mqtt-broker",
+        "name": "MQTT Broker (HiveMQ)",
+        "broker": "broker.hivemq.com",
+        "port": "1883",
+        "clientid": "",
+        "autoConnect": true,
+        "usetls": false,
+        "protocolVersion": "4",
+        "keepalive": "30",
+        "cleansession": true,
+        "autoUnsubscribe": true,
+        "birthTopic": "",
+        "birthQos": "0",
+        "birthPayload": "",
+        "birthMsg": {},
+        "closeTopic": "",
+        "closeQos": "0",
+        "closePayload": "",
+        "closeMsg": {},
+        "willTopic": "",
+        "willQos": "0",
+        "willPayload": "",
+        "willMsg": {},
+        "userProps": "",
+        "sessionExpiry": ""
+    },
+    {
+        "id": "ui_base_config",
+        "type": "ui_base",
+        "theme": {
+            "name": "theme-light",
+            "lightTheme": {
+                "default": "#2563eb",
+                "baseColor": "#2563eb",
+                "baseFont": "-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Oxygen-Sans,Ubuntu,Cantarell,Helvetica Neue,sans-serif",
+                "edited": true,
+                "reset": false
+            },
+            "darkTheme": {
+                "default": "#097479",
+                "baseColor": "#097479",
+                "baseFont": "-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Oxygen-Sans,Ubuntu,Cantarell,Helvetica Neue,sans-serif",
+                "edited": false
+            },
+            "customTheme": {
+                "name": "Smart Parking Light",
+                "default": "#2563eb",
+                "baseColor": "#2563eb",
+                "baseFont": "-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Oxygen-Sans,Ubuntu,Cantarell,Helvetica Neue,sans-serif"
+            },
+            "themeState": {
+                "base-color": {
+                    "default": "#2563eb",
+                    "value": "#2563eb",
+                    "edited": true
+                },
+                "page-titlebar-backgroundColor": {
+                    "value": "#ffffff",
+                    "edited": true
+                },
+                "page-backgroundColor": {
+                    "value": "#f1f5f9",
+                    "edited": true
+                },
+                "page-sidebar-backgroundColor": {
+                    "value": "#ffffff",
+                    "edited": true
+                },
+                "group-textColor": {
+                    "value": "#0f172a",
+                    "edited": true
+                },
+                "group-borderColor": {
+                    "value": "#e2e8f0",
+                    "edited": true
+                },
+                "group-backgroundColor": {
+                    "value": "#ffffff",
+                    "edited": true
+                },
+                "widget-textColor": {
+                    "value": "#1e293b",
+                    "edited": true
+                },
+                "widget-backgroundColor": {
+                    "value": "#ffffff",
+                    "edited": true
+                },
+                "widget-borderColor": {
+                    "value": "#e2e8f0",
+                    "edited": true
+                },
+                "base-font": {
+                    "value": "-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Oxygen-Sans,Ubuntu,Cantarell,Helvetica Neue,sans-serif"
+                }
+            },
+            "angularTheme": {
+                "primary": "blue",
+                "accents": "indigo",
+                "warn": "red",
+                "background": "grey",
+                "palette": "light"
+            }
+        },
+        "site": {
+            "name": "HỆ THỐNG QUẢN LÝ BÃI ĐỖ XE",
+            "hideToolbar": "false",
+            "allowSwipe": "false",
+            "lockMenu": "false",
+            "allowTempTheme": "true",
+            "dateFormat": "DD/MM/YYYY",
+            "sizes": {
+                "sx": 48,
+                "sy": 48,
+                "gx": 10,
+                "gy": 10,
+                "cx": 10,
+                "cy": 10,
+                "px": 0,
+                "py": 0
+            }
+        }
+    },
+    {
+        "id": "ui_tab_parking",
+        "type": "ui_tab",
+        "name": "Quản Lý Bãi Đỗ Xe",
+        "icon": "dashboard",
+        "order": 1,
+        "disabled": false,
+        "hidden": false
+    },
+    {
+        "id": "ui_grp_main",
+        "type": "ui_group",
+        "name": "Smart Parking",
+        "tab": "ui_tab_parking",
+        "order": 1,
+        "disp": false,
+        "width": "24",
+        "collapse": false
+    },
+    {
+        "id": "ui_tpl_global_css",
+        "type": "ui_template",
+        "z": "tab_parking",
+        "group": "ui_grp_main",
+        "name": "Global CSS (Design Tokens + Dark mode)",
+        "order": 1,
+        "width": 0,
+        "height": 0,
+        "format": "<style>\n  :root {\n    --sp-bg:#f5f6f8; --sp-surface:#ffffff; --sp-border:#e5e7eb; --sp-border-soft:#f0f1f4;\n    --sp-text:#111827; --sp-text-2:#4b5563; --sp-muted:#6b7280; --sp-faint:#9ca3af;\n    --sp-accent:#3a5bd9; --sp-accent-hover:#3050c0; --sp-accent-soft:#eef1fc; --sp-on-accent:#ffffff;\n    --sp-ok:#17835f; --sp-ok-soft:#eaf6f0;\n    --sp-bad:#c43d4b; --sp-bad-soft:#fcf0f1; --sp-bad-line:#f1d3d6;\n    --sp-warn:#a5691a; --sp-warn-soft:#fbf4e6; --sp-warn-line:#efdcb4;\n    --sp-lot:#f1f2f5; --sp-line:#cdd1d9;\n    --sp-radius:14px; --sp-shadow:0 1px 2px rgba(17,24,39,.04);\n  }\n  html.sp-dark {\n    --sp-bg:#0e1116; --sp-surface:#161a22; --sp-border:#262b36; --sp-border-soft:#1f2430;\n    --sp-text:#e8eaf0; --sp-text-2:#b6bcc9; --sp-muted:#8b93a3; --sp-faint:#667085;\n    --sp-accent:#7f96f3; --sp-accent-hover:#97aaf6; --sp-accent-soft:#1d2540; --sp-on-accent:#0e1116;\n    --sp-ok:#4cc79b; --sp-ok-soft:#13261f;\n    --sp-bad:#f0707d; --sp-bad-soft:#2a1a1e; --sp-bad-line:#4a2a30;\n    --sp-warn:#e0a94f; --sp-warn-soft:#2a2214; --sp-warn-line:#4a3a1c;\n    --sp-lot:#11141a; --sp-line:#323846;\n    --sp-shadow:none;\n  }\n  body, md-content, .nr-dashboard-theme md-content {\n    background-color:var(--sp-bg) !important; color:var(--sp-text) !important;\n    font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif !important;\n    -webkit-font-smoothing:antialiased;\n  }\n  md-toolbar { display:none !important; }\n  md-sidenav, .md-sidenav-left { background:var(--sp-surface) !important; color:var(--sp-text) !important; }\n  .nr-dashboard-theme ui-card-panel { background-color:transparent !important; border:none !important; box-shadow:none !important; }\n  .nr-dashboard-cardcontainer > md-card,\n  .nr-dashboard-theme .nr-dashboard-template {\n    background:transparent !important; background-color:transparent !important;\n    box-shadow:none !important; padding:0 !important; margin:0 !important; overflow:visible !important;\n  }\n\n  .sp-card { background:var(--sp-surface) !important; border:1px solid var(--sp-border) !important; border-radius:var(--sp-radius); padding:18px 20px; box-shadow:var(--sp-shadow); box-sizing:border-box; color:var(--sp-text) !important; }\n  .sp-card-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; }\n  .sp-card-title { font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:.08em; color:var(--sp-muted) !important; }\n  .sp-badge { display:inline-flex; align-items:center; gap:7px; padding:6px 12px; border-radius:999px; font-size:12px; font-weight:600; background:var(--sp-bg) !important; color:var(--sp-text-2) !important; border:1px solid var(--sp-border); }\n  .sp-badge.online  { color:var(--sp-ok) !important;  background:var(--sp-ok-soft) !important; border-color:transparent; }\n  .sp-badge.offline { color:var(--sp-bad) !important; background:var(--sp-bad-soft) !important; border-color:transparent; }\n  .sp-dot { width:7px; height:7px; border-radius:50%; background:currentColor; flex:none; }\n  .sp-badge.online .sp-dot { animation:sp-pulse 2s ease-in-out infinite; }\n  @keyframes sp-pulse { 0%,100% { opacity:1; } 50% { opacity:.35; } }\n  ::-webkit-scrollbar { width:6px; height:6px; }\n  ::-webkit-scrollbar-thumb { background:var(--sp-border); border-radius:999px; }\n  ::-webkit-scrollbar-track { background:transparent; }\n</style>\n",
+        "storeOutMessages": false,
+        "fwdInMessages": false,
+        "resendOnRefresh": true,
+        "templateScope": "global",
+        "className": "",
+        "x": 150,
+        "y": 40,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "mqtt_in_slot_state",
+        "type": "mqtt in",
+        "z": "tab_parking",
+        "name": "Sub: +/slot/+/state",
+        "topic": "huit/nhom19/parking/+/slot/+/state",
+        "qos": "1",
+        "datatype": "json",
+        "broker": "mqtt_broker_hivemq",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 150,
+        "y": 120,
+        "wires": [
+            [
+                "func_update_single_slot"
+            ]
+        ]
+    },
+    {
+        "id": "func_update_single_slot",
+        "type": "function",
+        "z": "tab_parking",
+        "name": "Cập Nhật Đúng 1 Ô (Delta)",
+        "func": "// topic: huit/nhom19/parking/{lot}/slot/{id}/state\nconst parts  = msg.topic.split('/');\nconst lotId  = parts[3] || 'lot1';\nconst slotId = Number(parts[5]);\n\nflow.set('lastSeen', Date.now());\nconst slots = flow.get('slots') || {};\nconst key = `${lotId}:${slotId}`;\nconst tsSec = (msg.payload.ts && msg.payload.ts > 1700000000) ? msg.payload.ts : Math.floor(Date.now() / 1000);\n\nconst item = {\n    lot: lotId,\n    id: slotId,\n    occupied: !!msg.payload.occupied,\n    ts: tsSec,\n    timeStr: new Date(tsSec * 1000).toLocaleTimeString('vi-VN')\n};\n\nif (slots[key] && slots[key].occupied === item.occupied) {\n    return null;\n}\n\nslots[key] = item;\nflow.set('slots', slots);\n\nreturn { topic: 'slot', payload: item };",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 440,
+        "y": 120,
+        "wires": [
+            [
+                "ui_tpl_dashboard"
+            ]
+        ]
+    },
+    {
+        "id": "ui_ctrl_connect",
+        "type": "ui_ui_control",
+        "z": "tab_parking",
+        "name": "Khi Mở Dashboard",
+        "events": "connect",
+        "x": 150,
+        "y": 180,
+        "wires": [
+            [
+                "func_snapshot_all"
+            ]
+        ]
+    },
+    {
+        "id": "func_snapshot_all",
+        "type": "function",
+        "z": "tab_parking",
+        "name": "Đồng Bộ Snapshot Khi Mở Trang",
+        "func": "if (msg.payload !== 'connect') return null;\n\nconst slots = Object.values(flow.get('slots') || {});\nconst summary = flow.get('summary') || { total: Math.max(3, slots.length), occupied: 0, pending: 0, available: 3 };\nconst gateState = flow.get('gateState') || 'CLOSED';\nconst last = flow.get('lastSeen') || 0;\nconst lwtOnline = flow.get('lwtOnline');\nconst online = (lwtOnline === true) || ((last !== 0) && (Date.now() - last <= 60000) && lwtOnline !== false);\nconst totalIn = flow.get('totalIn') || 0;\nconst totalOut = flow.get('totalOut') || 0;\nconst recentEvents = flow.get('recentEvents') || [];\nconst fullSince = flow.get('fullSince') || null;\nconst history = flow.get('occHistory') || [];\nconst hourly = flow.get('hourly') || {};\n\nconst leftMsg = {\n    topic: 'snapshot',\n    payload: {\n        slots,\n        summary,\n        gateState,\n        online,\n        lastSeen: last,\n        fullSince,\n        history\n    },\n    socketid: msg.socketid\n};\n\nconst rightMsg = {\n    topic: 'stats_snapshot',\n    payload: {\n        totalIn,\n        totalOut,\n        recentEvents,\n        hourly\n    },\n    socketid: msg.socketid\n};\n\nreturn [leftMsg, rightMsg];",
+        "outputs": 2,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 450,
+        "y": 180,
+        "wires": [
+            [
+                "ui_tpl_dashboard"
+            ],
+            [
+                "ui_tpl_dashboard"
+            ]
+        ]
+    },
+    {
+        "id": "mqtt_in_summary",
+        "type": "mqtt in",
+        "z": "tab_parking",
+        "name": "Sub: +/summary",
+        "topic": "huit/nhom19/parking/+/summary",
+        "qos": "1",
+        "datatype": "json",
+        "broker": "mqtt_broker_hivemq",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 140,
+        "y": 260,
+        "wires": [
+            [
+                "func_summary_overview",
+                "func_rule2_full_alert"
+            ]
+        ]
+    },
+    {
+        "id": "func_summary_overview",
+        "type": "function",
+        "z": "tab_parking",
+        "name": "Cập Nhật KPI Tổng Quan",
+        "func": "const s = msg.payload;\nconst now = Date.now();\nflow.set('lastSeen', now);\nflow.set('summary', s);\n\n// thời điểm bãi bắt đầu đầy (dashboard dùng để hiện banner Rule 2)\nif (s.available === 0) {\n    if (!flow.get('fullSince')) flow.set('fullSince', now);\n} else {\n    flow.set('fullSince', null);\n}\n\n// lịch sử công suất cho biểu đồ (tối đa 240 điểm)\nconst hist = flow.get('occHistory') || [];\nconst lastH = hist[hist.length - 1];\nif (!lastH || lastH.occ !== s.occupied || lastH.total !== s.total || now - lastH.t >= 60000) {\n    hist.push({ t: now, occ: s.occupied, total: s.total });\n    if (hist.length > 240) hist.shift();\n    flow.set('occHistory', hist);\n}\n\nreturn {\n    topic: 'summary',\n    payload: s,\n    extra: { fullSince: flow.get('fullSince') || null, history: hist }\n};",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 430,
+        "y": 250,
+        "wires": [
+            [
+                "ui_tpl_dashboard"
+            ]
+        ]
+    },
+    {
+        "id": "func_rule2_full_alert",
+        "type": "function",
+        "z": "tab_parking",
+        "name": "Rule 2: Timer Bãi Đầy > 30s",
+        "func": "const THRESHOLD_MS = 30 * 1000;\nconst s = msg.payload;\nlet timer = context.get('timer', 'memory');\nconst alerted = context.get('alerted', 'memory') || false;\n\nif (s.available === 0) {\n    if (!timer && !alerted) {\n        timer = setTimeout(() => {\n            context.set('timer', null, 'memory');\n            context.set('alerted', true, 'memory');\n            node.send({\n                topic: 'FULL_ALERT',\n                payload: 'CẢNH BÁO: Bãi xe đã đầy liên tục quá 30 giây!'\n            });\n        }, THRESHOLD_MS);\n        context.set('timer', timer, 'memory');\n    }\n} else {\n    if (timer) {\n        clearTimeout(timer);\n        context.set('timer', null, 'memory');\n    }\n    if (alerted) {\n        context.set('alerted', false, 'memory');\n        return {\n            topic: 'CLEARED_ALERT',\n            payload: 'THÔNG BÁO: Bãi xe đã có chỗ trống trở lại!'\n        };\n    }\n}\nreturn null;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "const t = context.get('timer', 'memory');\nif (t) clearTimeout(t);",
+        "libs": [],
+        "x": 440,
+        "y": 310,
+        "wires": [
+            [
+                "ui_toast_alert",
+                "mqtt_out_alert",
+                "func_telegram_prepare"
+            ]
+        ]
+    },
+    {
+        "id": "mqtt_out_alert",
+        "type": "mqtt out",
+        "z": "tab_parking",
+        "name": "Publish Alert",
+        "topic": "huit/nhom19/parking/lot1/alert",
+        "qos": "1",
+        "retain": "false",
+        "respTopic": "",
+        "contentType": "",
+        "userProps": "",
+        "correl": "",
+        "expiry": "",
+        "broker": "mqtt_broker_hivemq",
+        "x": 750,
+        "y": 310,
+        "wires": []
+    },
+    {
+        "id": "mqtt_in_gate_state",
+        "type": "mqtt in",
+        "z": "tab_parking",
+        "name": "Sub: +/gate/state",
+        "topic": "huit/nhom19/parking/+/gate/state",
+        "qos": "1",
+        "datatype": "json",
+        "broker": "mqtt_broker_hivemq",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 140,
+        "y": 380,
+        "wires": [
+            [
+                "func_gate_state"
+            ]
+        ]
+    },
+    {
+        "id": "func_gate_state",
+        "type": "function",
+        "z": "tab_parking",
+        "name": "Trạng Thái Barie",
+        "func": "flow.set('lastSeen', Date.now());\nconst st = msg.payload.state || 'CLOSED';\nflow.set('gateState', st);\nreturn {\n    topic: 'gate',\n    payload: st\n};",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 410,
+        "y": 380,
+        "wires": [
+            [
+                "ui_tpl_dashboard"
+            ]
+        ]
+    },
+    {
+        "id": "mqtt_in_heartbeat",
+        "type": "mqtt in",
+        "z": "tab_parking",
+        "name": "Sub: +/heartbeat",
+        "topic": "huit/nhom19/parking/+/heartbeat",
+        "qos": "0",
+        "datatype": "json",
+        "broker": "mqtt_broker_hivemq",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 140,
+        "y": 440,
+        "wires": [
+            [
+                "func_on_heartbeat"
+            ]
+        ]
+    },
+    {
+        "id": "func_on_heartbeat",
+        "type": "function",
+        "z": "tab_parking",
+        "name": "Cập Nhật Kết Nối",
+        "func": "flow.set('lastSeen', Date.now());\nreturn {\n    topic: 'conn',\n    payload: { online: true, lastSeen: Date.now() }\n};",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 430,
+        "y": 440,
+        "wires": [
+            [
+                "ui_tpl_dashboard"
+            ]
+        ]
+    },
+    {
+        "id": "inject_heartbeat_watchdog",
+        "type": "inject",
+        "z": "tab_parking",
+        "name": "Watchdog 5s",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "5",
+        "crontab": "",
+        "once": true,
+        "onceDelay": 1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 140,
+        "y": 500,
+        "wires": [
+            [
+                "func_heartbeat_watchdog"
+            ]
+        ]
+    },
+    {
+        "id": "func_heartbeat_watchdog",
+        "type": "function",
+        "z": "tab_parking",
+        "name": "Kiểm Tra Quá Hạn 60s",
+        "func": "const last = flow.get('lastSeen') || 0;\nconst lwtOnline = flow.get('lwtOnline');\nconst now = Date.now();\nconst offline = (lwtOnline === false) || ((last === 0 || (now - last > 60000)) && lwtOnline !== true);\nconst was = context.get('offline', 'memory') || false;\ncontext.set('offline', offline, 'memory');\n\nconst connMsg = {\n    topic: 'conn',\n    payload: { online: !offline, lastSeen: last }\n};\n\nif (offline && !was && last !== 0) {\n    return [connMsg, { payload: 'CẢNH BÁO: Thiết bị đã ngắt kết nối!', topic: 'OFFLINE' }];\n}\nreturn [connMsg, null];",
+        "outputs": 2,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 430,
+        "y": 500,
+        "wires": [
+            [
+                "ui_tpl_dashboard"
+            ],
+            [
+                "ui_toast_alert",
+                "func_telegram_prepare"
+            ]
+        ]
+    },
+    {
+        "id": "mqtt_in_lwt",
+        "type": "mqtt in",
+        "z": "tab_parking",
+        "name": "Sub: +/online (LWT)",
+        "topic": "huit/nhom19/parking/+/online",
+        "qos": "1",
+        "datatype": "utf8",
+        "broker": "mqtt_broker_hivemq",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 150,
+        "y": 560,
+        "wires": [
+            [
+                "func_lwt_process"
+            ]
+        ]
+    },
+    {
+        "id": "func_lwt_process",
+        "type": "function",
+        "z": "tab_parking",
+        "name": "Xử Lý LWT",
+        "func": "const status = (msg.payload || '').trim();\nconst online = (status === 'online');\nflow.set('lwtOnline', online);\nif (online) flow.set('lastSeen', Date.now());\nreturn {\n    topic: 'conn',\n    payload: { online, lastSeen: flow.get('lastSeen') || 0 }\n};",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 410,
+        "y": 560,
+        "wires": [
+            [
+                "ui_tpl_dashboard"
+            ]
+        ]
+    },
+    {
+        "id": "mqtt_in_event",
+        "type": "mqtt in",
+        "z": "tab_parking",
+        "name": "Sub: +/event",
+        "topic": "huit/nhom19/parking/+/event",
+        "qos": "1",
+        "datatype": "json",
+        "broker": "mqtt_broker_hivemq",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 130,
+        "y": 660,
+        "wires": [
+            [
+                "func_rule1_event"
+            ]
+        ]
+    },
+    {
+        "id": "func_rule1_event",
+        "type": "function",
+        "z": "tab_parking",
+        "name": "Rule 1: Đếm Sự Kiện Thật & Ghi Log",
+        "func": "const lotId = msg.topic.split('/')[3] || 'lot1';\nconst e = msg.payload;\nflow.set('lastSeen', Date.now());\n\n// Khử trùng lặp sự kiện QoS 1 theo mã định danh e.id (bootId-seq)\nif (e.id) {\n    const seenIds = flow.get('seenEventIds') || [];\n    if (seenIds.includes(e.id)) {\n        return null;\n    }\n    seenIds.push(e.id);\n    if (seenIds.length > 64) seenIds.shift();\n    flow.set('seenEventIds', seenIds);\n}\n\nconst tsSec = e.ts && e.ts > 1700000000 ? e.ts : Math.floor(Date.now() / 1000);\nconst isoTime = new Date(tsSec * 1000).toISOString();\nconst timeStr = new Date(tsSec * 1000).toLocaleTimeString('vi-VN');\n\nlet totalIn = flow.get('totalIn') || 0;\nlet totalOut = flow.get('totalOut') || 0;\nlet toastMsg = null;\n\nif (e.type === 'ENTRY') {\n    totalIn++;\n    flow.set('totalIn', totalIn);\n} else if (e.type === 'EXIT') {\n    totalOut++;\n    flow.set('totalOut', totalOut);\n} else if (e.type === 'DENIED_FULL') {\n    toastMsg = { topic: 'EVENT', payload: `⛔ Từ chối xe vào: Bãi đỗ đã đầy!` };\n}\n\n// thống kê theo giờ (dashboard vẽ 12 giờ gần nhất)\nconst hk = Math.floor(tsSec / 3600);\nconst hourly = flow.get('hourly') || {};\nif (e.type === 'ENTRY' || e.type === 'EXIT') {\n    const b = hourly[hk] || { in: 0, out: 0 };\n    if (e.type === 'ENTRY') b.in++; else b.out++;\n    hourly[hk] = b;\n    Object.keys(hourly).forEach(k => { if (Number(k) < hk - 24) delete hourly[k]; });\n    flow.set('hourly', hourly);\n}\n\nconst labelMap = {\n    ENTRY: 'Xe vào bãi',\n    EXIT: 'Xe rời bãi',\n    DENIED_FULL: 'Từ chối (Bãi đầy)',\n    FORCE_CLOSE: 'Đóng cổng từ xa',\n    PENDING_EXPIRED: 'Hủy lượt chờ'\n};\nconst srcMap = {\n    BUTTON: 'Nút nhấn tại cổng',\n    ULTRASONIC: 'Cảm biến siêu âm',\n    REMOTE: 'Điều khiển từ xa',\n    TIMER: 'Hệ thống'\n};\n\nconst recentEvents = flow.get('recentEvents') || [];\nrecentEvents.unshift({\n    type: e.type,\n    label: labelMap[e.type] || e.type,\n    source: srcMap[e.source] || e.source || 'Tại cổng',\n    time: timeStr,\n    ts: tsSec * 1000\n});\nif (recentEvents.length > 30) recentEvents.length = 30;\nflow.set('recentEvents', recentEvents);\n\nconst logLine = `${isoTime},${lotId},${e.type},${e.source || ''},tongVao=${totalIn},tongRa=${totalOut}\\n`;\n\nconst uiUpdate = {\n    topic: 'event_update',\n    payload: {\n        totalIn,\n        totalOut,\n        recentEvents,\n        hourly\n    }\n};\n\nreturn [\n    { payload: logLine },\n    uiUpdate,\n    toastMsg\n];",
+        "outputs": 3,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 450,
+        "y": 660,
+        "wires": [
+            [
+                "file_log_csv"
+            ],
+            [
+                "ui_tpl_dashboard"
+            ],
+            [
+                "ui_toast_alert",
+                "func_telegram_prepare"
+            ]
+        ]
+    },
+    {
+        "id": "file_log_csv",
+        "type": "file",
+        "z": "tab_parking",
+        "name": "Ghi logs/parking_events.csv",
+        "filename": "logs/parking_events.csv",
+        "filenameType": "str",
+        "appendNewline": false,
+        "createDir": true,
+        "overwriteFile": "false",
+        "encoding": "utf8",
+        "x": 780,
+        "y": 620,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "func_create_cmd",
+        "type": "function",
+        "z": "tab_parking",
+        "name": "Tạo Lệnh (reqId + Timeout 5s)",
+        "func": "const LOT = 'lot1';\nconst cmd = msg.payload;\nif (!cmd) return null;\nconst reqId = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);\nconst token = process.env.CMD_AUTH_TOKEN || 'nhom19-lot1-secret-2026';\n\nconst pending = flow.get('pendingCmds', 'memory') || {};\npending[reqId] = { cmd, at: Date.now() };\nflow.set('pendingCmds', pending, 'memory');\n\nconst cmdName = { ENTRY: 'Mở cổng vào', EXIT: 'Mở cổng ra', CLOSE: 'Đóng cổng' }[cmd] || cmd;\n\nsetTimeout(() => {\n    const p = flow.get('pendingCmds', 'memory') || {};\n    if (p[reqId]) {\n        delete p[reqId];\n        flow.set('pendingCmds', p, 'memory');\n        node.send([\n            null,\n            { payload: `⚠️ Lệnh \"${cmdName}\" quá hạn 5 giây không có phản hồi` },\n            { topic: 'ack_status', payload: `⚠️ Quá hạn 5s (${cmdName})` }\n        ]);\n    }\n}, 5000);\n\nreturn [\n    {\n        topic: `huit/nhom19/parking/${LOT}/gate/cmd`,\n        payload: { cmd, reqId, token }\n    },\n    null,\n    { topic: 'ack_status', payload: `⏳ Đang gửi lệnh ${cmdName}...` }\n];",
+        "outputs": 3,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 450,
+        "y": 820,
+        "wires": [
+            [
+                "mqtt_out_gate_cmd"
+            ],
+            [
+                "ui_toast_alert"
+            ],
+            [
+                "ui_tpl_dashboard"
+            ]
+        ]
+    },
+    {
+        "id": "mqtt_out_gate_cmd",
+        "type": "mqtt out",
+        "z": "tab_parking",
+        "name": "Pub: gate/cmd (QoS 1)",
+        "topic": "",
+        "qos": "1",
+        "retain": "false",
+        "respTopic": "",
+        "contentType": "",
+        "userProps": "",
+        "correl": "",
+        "expiry": "",
+        "broker": "mqtt_broker_hivemq",
+        "x": 780,
+        "y": 820,
+        "wires": []
+    },
+    {
+        "id": "mqtt_in_cmd_ack",
+        "type": "mqtt in",
+        "z": "tab_parking",
+        "name": "Sub: +/gate/cmd/ack",
+        "topic": "huit/nhom19/parking/+/gate/cmd/ack",
+        "qos": "1",
+        "datatype": "json",
+        "broker": "mqtt_broker_hivemq",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 150,
+        "y": 900,
+        "wires": [
+            [
+                "func_handle_ack"
+            ]
+        ]
+    },
+    {
+        "id": "func_handle_ack",
+        "type": "function",
+        "z": "tab_parking",
+        "name": "Đối Chiếu Phản Hồi ACK",
+        "func": "const a = msg.payload;\nflow.set('lastSeen', Date.now());\nconst p = flow.get('pendingCmds', 'memory') || {};\nif (!p[a.reqId]) return null;\n\nconst ms = Date.now() - p[a.reqId].at;\ndelete p[a.reqId];\nflow.set('pendingCmds', p, 'memory');\n\nconst cmdName = { ENTRY: 'Mở cổng vào', EXIT: 'Mở cổng ra', CLOSE: 'Đóng cổng' }[a.cmd] || a.cmd;\nconst text = {\n    OK: '✅ Đã thực hiện',\n    DENIED_FULL: '⛔ Từ chối (Bãi đã đầy)',\n    BUSY: '⏳ Cổng đang mở, vui lòng chờ',\n    UNAUTHORIZED: '🔒 Từ chối (Sai mã xác thực)',\n    INVALID: '❓ Lệnh không hợp lệ'\n}[a.result] || a.result;\n\nconst summary = `${cmdName}: ${text} (${ms} ms)`;\nreturn [\n    { payload: summary },\n    { topic: 'ack_status', payload: summary }\n];",
+        "outputs": 2,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 450,
+        "y": 900,
+        "wires": [
+            [
+                "ui_toast_alert"
+            ],
+            [
+                "ui_tpl_dashboard"
+            ]
+        ]
+    },
+    {
+        "id": "ui_toast_alert",
+        "type": "ui_toast",
+        "z": "tab_parking",
+        "position": "top right",
+        "displayTime": "6",
+        "highlight": "",
+        "sendall": true,
+        "outputs": 0,
+        "ok": "Đã hiểu",
+        "cancel": "",
+        "raw": false,
+        "className": "",
+        "topic": "",
+        "name": "Thông Báo Cảnh Báo",
+        "x": 780,
+        "y": 500,
+        "wires": []
+    },
+    {
+        "id": "ui_tpl_dashboard",
+        "type": "ui_template",
+        "z": "tab_parking",
+        "group": "ui_grp_main",
+        "name": "Dashboard Smart Parking",
+        "order": 2,
+        "width": 24,
+        "height": 0,
+        "format": "<style>\n  .pk, .pk * { box-sizing: border-box; }\n  .pk { display:flex; flex-direction:column; gap:16px; color:var(--sp-text) !important; font-size:13px; }\n  .pk i.fa { line-height:1; }\n  .pk-top {\n    display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;\n    background:var(--sp-surface) !important; border:1px solid var(--sp-border) !important;\n    border-radius:var(--sp-radius); padding:14px 20px; box-shadow:var(--sp-shadow);\n  }\n  .pk-brand { display:flex; align-items:center; gap:14px; background:transparent !important; }\n  .pk-brand > div { background:transparent !important; }\n  .pk-logo {\n    width:42px; height:42px; border-radius:12px;\n    background:var(--sp-accent-soft) !important; color:var(--sp-accent) !important;\n    border:1px solid rgba(58,91,217,.18);\n    display:flex; align-items:center; justify-content:center; font-size:19px; font-weight:800; flex:none;\n  }\n  .pk-brand .pk-title,\n  .nr-dashboard-theme .nr-dashboard-template .pk-brand .pk-title {\n    margin:0 !important; padding:0 !important; font-size:17px !important; font-weight:700 !important;\n    letter-spacing:-.01em; line-height:1.25 !important;\n    color:var(--sp-text) !important; background:transparent !important;\n  }\n  .pk-brand .pk-subtitle,\n  .nr-dashboard-theme .nr-dashboard-template .pk-brand .pk-subtitle {\n    margin:2px 0 0 !important; padding:0 !important; font-size:12.5px !important; font-weight:500 !important;\n    line-height:1.35 !important;\n    color:var(--sp-muted) !important; background:transparent !important;\n  }\n  .pk-tools { display:flex; align-items:center; gap:10px; background:transparent !important; }\n  .pk-clock {\n    font-size:13px; font-weight:600; color:var(--sp-text-2) !important;\n    background:var(--sp-bg) !important; border:1px solid var(--sp-border);\n    padding:6px 11px; border-radius:999px;\n    font-variant-numeric:tabular-nums; min-width:78px; text-align:center;\n  }\n  .pk-icon-btn,\n  .nr-dashboard-theme .nr-dashboard-template .pk-icon-btn {\n    width:36px; height:36px; border-radius:10px; border:1px solid var(--sp-border) !important;\n    background:var(--sp-bg) !important; color:var(--sp-text-2) !important;\n    cursor:pointer; font-size:15px; display:inline-flex; align-items:center; justify-content:center;\n    transition:background .15s, color .15s;\n  }\n  .pk-icon-btn:hover { background:var(--sp-accent-soft) !important; color:var(--sp-accent) !important; }\n\n  .pk-banner { display:flex; align-items:center; gap:12px; padding:12px 16px; border-radius:12px; border:1px solid; font-size:13px; font-weight:500; }\n  .pk-banner i { font-size:16px; }\n  .pk-banner small { margin-left:auto; font-weight:500; opacity:.85; font-variant-numeric:tabular-nums; }\n  .pk-banner.bad  { background:var(--sp-bad-soft);  border-color:var(--sp-bad-line);  color:var(--sp-bad); }\n  .pk-banner.warn { background:var(--sp-warn-soft); border-color:var(--sp-warn-line); color:var(--sp-warn); }\n\n  .pk-grid { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:16px; align-items:start; }\n  .pk-main, .pk-side { display:flex; flex-direction:column; gap:16px; min-width:0; }\n  @media (max-width:1100px) { .pk-grid { grid-template-columns:1fr; } }\n\n  .pk-hero { display:grid; grid-template-columns:auto 1fr; gap:28px; align-items:center; }\n  .pk-ring { position:relative; width:148px; height:148px; }\n  .pk-ring svg { width:100%; height:100%; }\n  .ring-track { fill:none; stroke:var(--sp-border-soft); stroke-width:10; }\n  .ring-fill { fill:none; stroke:var(--sp-accent); stroke-width:10; stroke-linecap:round; transition:stroke-dasharray .5s ease, stroke .3s; }\n  .ring-fill.full { stroke:var(--sp-bad); }\n  .pk-ring-c { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; }\n  .pk-ring-c b { font-size:38px; font-weight:650; letter-spacing:-.03em; line-height:1; font-variant-numeric:tabular-nums; }\n  .pk-ring-c span { font-size:11.5px; color:var(--sp-muted); margin-top:4px; }\n  .pk-eyebrow { font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:.08em; color:var(--sp-muted); }\n  .pk-verdict { margin:6px 0 4px; font-size:26px; font-weight:650; letter-spacing:-.02em; }\n  .pk-verdict.full { color:var(--sp-bad); }\n  .pk-hero-sub { color:var(--sp-muted); margin-bottom:16px; }\n  .pk-stats { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }\n  .pk-stat { background:var(--sp-bg); border-radius:12px; padding:11px 14px; }\n  .pk-stat span { font-size:11.5px; color:var(--sp-muted); }\n  .pk-stat b { display:block; margin-top:3px; font-size:20px; font-weight:650; letter-spacing:-.01em; font-variant-numeric:tabular-nums; }\n  .pk-stat b small { font-size:11.5px; font-weight:500; color:var(--sp-faint); margin-left:2px; }\n  @media (max-width:640px) { .pk-hero { grid-template-columns:1fr; justify-items:center; text-align:center; } .pk-stats { width:100%; } }\n\n  .pk-lot { display:grid; grid-template-columns:104px minmax(0,1fr); background:var(--sp-lot); border:1px solid var(--sp-border-soft); border-radius:12px; overflow:hidden; }\n  .pk-gate { border-right:2px dashed var(--sp-line); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; padding:14px 8px; text-align:center; }\n  .pk-bar { position:relative; width:64px; height:58px; }\n  .pk-bar .post { position:absolute; left:4px; bottom:0; width:12px; height:32px; border-radius:4px; background:var(--sp-text-2); }\n  .pk-bar .arm { position:absolute; left:10px; bottom:26px; width:50px; height:6px; border-radius:3px; background:var(--sp-bad); transform-origin:2px 50%; transition:transform .55s ease, background .3s; }\n  .pk-bar.open .arm { transform:rotate(-72deg); background:var(--sp-ok); }\n  .pk-gate b { font-size:12px; font-weight:600; }\n  .pk-gate span { font-size:11.5px; color:var(--sp-muted); }\n  .pk-bays { display:grid; grid-template-columns:repeat(auto-fit,minmax(128px,1fr)); gap:12px; padding:16px; }\n  .pk-bay { min-height:164px; border:2px dashed var(--sp-line); border-radius:12px; padding:12px 14px; display:flex; flex-direction:column; justify-content:space-between; transition:background .25s, border-color .25s; }\n  .pk-bay.occ { background:var(--sp-bad-soft); border:2px solid var(--sp-bad-line); }\n  .pk-bay-top { display:flex; align-items:center; justify-content:space-between; font-weight:650; font-size:13px; }\n  .pk-bay-top em { font-style:normal; font-size:11.5px; font-weight:600; color:var(--sp-ok); }\n  .pk-bay.occ .pk-bay-top em { color:var(--sp-bad); }\n  .pk-bay-ico { text-align:center; font-size:34px; color:var(--sp-faint); opacity:.7; }\n  .pk-bay.occ .pk-bay-ico { color:var(--sp-bad); opacity:1; }\n  .pk-bay-foot { text-align:center; font-size:12px; color:var(--sp-muted); font-variant-numeric:tabular-nums; }\n  .pk-bay-foot b { display:block; font-size:14px; color:var(--sp-text); font-weight:650; }\n  @media (max-width:520px) { .pk-lot { grid-template-columns:1fr; } .pk-gate { border-right:none; border-bottom:2px dashed var(--sp-line); flex-direction:row; justify-content:center; } }\n\n  .pk-charts { display:grid; grid-template-columns:1fr 1fr; gap:16px; }\n  @media (max-width:820px) { .pk-charts { grid-template-columns:1fr; } }\n  .pk-chart { position:relative; height:150px; margin-left:24px; }\n  .pk-chart svg { width:100%; height:100%; display:block; }\n  .c-grid { fill:none; stroke:var(--sp-border-soft); stroke-width:1; vector-effect:non-scaling-stroke; }\n  .c-line { fill:none; stroke:var(--sp-accent); stroke-width:2; stroke-linejoin:round; vector-effect:non-scaling-stroke; }\n  .c-area { fill:var(--sp-accent); opacity:.1; stroke:none; }\n  .pk-yl { position:absolute; left:-24px; font-size:10.5px; color:var(--sp-faint); width:18px; text-align:right; }\n  .pk-empty { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--sp-faint); font-size:12.5px; }\n  .pk-legend { display:flex; gap:14px; font-size:11.5px; color:var(--sp-muted); }\n  .pk-legend i { display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:5px; }\n  .pk-hours { display:grid; grid-template-columns:repeat(12,1fr); gap:5px; height:150px; }\n  .pk-hcol { display:flex; flex-direction:column; min-width:0; }\n  .pk-hbars { flex:1; display:flex; align-items:flex-end; justify-content:center; gap:2px; border-bottom:1px solid var(--sp-border); }\n  .pk-hbars span { flex:1; max-width:9px; border-radius:3px 3px 0 0; }\n  .pk-hbars .in { background:var(--sp-accent); }\n  .pk-hbars .out { background:var(--sp-faint); opacity:.55; }\n  .pk-hcol label { text-align:center; font-size:10.5px; color:var(--sp-faint); margin-top:5px; }\n\n  .pk-ctrl { display:grid; grid-template-columns:1fr 1fr; gap:10px; }\n  .pk-btn { display:flex; align-items:center; justify-content:center; gap:9px; padding:13px 10px; border-radius:12px; border:1px solid transparent; font-family:inherit; font-size:13px; font-weight:600; cursor:pointer; transition:background .15s, opacity .15s, transform .1s; }\n  .pk-btn:active { transform:translateY(1px); }\n  .pk-btn[disabled] { opacity:.45; cursor:not-allowed; transform:none; }\n  .pk-btn.primary { background:var(--sp-accent); color:var(--sp-on-accent); }\n  .pk-btn.primary:not([disabled]):hover { background:var(--sp-accent-hover); }\n  .pk-btn.soft { background:var(--sp-accent-soft); color:var(--sp-accent); }\n  .pk-btn.danger { grid-column:1 / -1; background:var(--sp-surface); color:var(--sp-bad); border-color:var(--sp-border); }\n  .pk-btn.danger:not([disabled]):hover { background:var(--sp-bad-soft); border-color:var(--sp-bad-line); }\n  .pk-btn.danger.confirm { background:var(--sp-bad); color:#fff; border-color:var(--sp-bad); }\n  .pk-ack { margin-top:12px; padding:10px 14px; border-radius:10px; background:var(--sp-bg); display:flex; align-items:center; gap:10px; font-size:12.5px; }\n  .pk-ack.ok i { color:var(--sp-ok); } .pk-ack.bad i { color:var(--sp-bad); } .pk-ack.wait i { color:var(--sp-accent); } .pk-ack.idle i { color:var(--sp-faint); }\n  .pk-hint { margin-top:10px; font-size:12px; color:var(--sp-bad); }\n\n  .pk-two { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px; }\n  .pk-chips { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px; }\n  .pk-chip { border:1px solid var(--sp-border); background:transparent; color:var(--sp-muted); border-radius:999px; padding:4px 11px; font-size:11.5px; font-weight:600; cursor:pointer; font-family:inherit; }\n  .pk-chip.on { background:var(--sp-text); color:var(--sp-surface); border-color:var(--sp-text); }\n  .pk-ev { max-height:330px; overflow-y:auto; }\n  .pk-row { display:flex; align-items:center; gap:11px; padding:10px 2px; border-bottom:1px solid var(--sp-border-soft); }\n  .pk-row:last-child { border-bottom:none; }\n  .pk-eico { width:30px; height:30px; border-radius:9px; background:var(--sp-bg); display:flex; align-items:center; justify-content:center; font-size:13px; flex:none; color:var(--sp-faint); }\n  .pk-eico.ENTRY { color:var(--sp-ok); } .pk-eico.EXIT { color:var(--sp-accent); } .pk-eico.DENIED_FULL { color:var(--sp-bad); } .pk-eico.FORCE_CLOSE { color:var(--sp-warn); }\n  .pk-etext { flex:1; min-width:0; }\n  .pk-etext b { display:block; font-size:12.5px; font-weight:600; }\n  .pk-etext span { font-size:11.5px; color:var(--sp-muted); }\n  .pk-etime { font-size:11.5px; color:var(--sp-faint); font-variant-numeric:tabular-nums; }\n  .pk-none { padding:14px 2px; color:var(--sp-faint); font-size:12.5px; }\n</style>\n\n<div class=\"pk\">\n  <!-- HEADER -->\n  <div class=\"pk-top\">\n    <div class=\"pk-brand\">\n      <div class=\"pk-logo\">P</div>\n      <div><div class=\"pk-title\">Smart Parking</div><div class=\"pk-subtitle\">Trung tâm giám sát bãi đỗ xe · Nhóm 19</div></div>\n    </div>\n    <div class=\"pk-tools\">\n      <span class=\"sp-badge\" ng-class=\"online ? 'online' : 'offline'\">\n        <span class=\"sp-dot\"></span>{{online ? 'Trực tuyến · ' + ago(lastSeen) : 'Mất kết nối'}}\n      </span>\n      <span class=\"pk-clock\">{{now | date:'HH:mm:ss'}}</span>\n      <button class=\"pk-icon-btn\" ng-click=\"toggleTheme()\" title=\"Đổi giao diện sáng/tối\"><i class=\"fa\" ng-class=\"dark ? 'fa-sun-o' : 'fa-moon-o'\"></i></button>\n    </div>\n  </div>\n\n  <!-- CẢNH BÁO -->\n  <div class=\"pk-banner bad\" ng-if=\"!online\">\n    <i class=\"fa fa-chain-broken\"></i>\n    <span>Mất tín hiệu từ thiết bị. Số liệu bên dưới có thể đã cũ và các lệnh điều khiển tạm khóa.</span>\n    <small>Tín hiệu cuối: {{ago(lastSeen)}}</small>\n  </div>\n  <div class=\"pk-banner\" ng-class=\"fullMs() >= 30000 ? 'bad' : 'warn'\" ng-if=\"isFull()\">\n    <i class=\"fa fa-exclamation-triangle\"></i>\n    <span>{{fullMs() >= 30000 ? 'Bãi xe đã đầy liên tục quá 30 giây.' : 'Bãi xe vừa đầy chỗ.'}} Xe mới sẽ bị từ chối khi vào cổng.</span>\n    <small>Đã đầy {{dur(fullMs())}}</small>\n  </div>\n\n  <div class=\"pk-grid\">\n    <div class=\"pk-main\">\n      <!-- TỔNG QUAN -->\n      <div class=\"sp-card pk-hero\">\n        <div class=\"pk-ring\">\n          <svg viewBox=\"0 0 120 120\">\n            <circle class=\"ring-track\" cx=\"60\" cy=\"60\" r=\"54\"></circle>\n            <circle class=\"ring-fill\" ng-class=\"{full: isFull()}\" cx=\"60\" cy=\"60\" r=\"54\" transform=\"rotate(-90 60 60)\" ng-attr-stroke-dasharray=\"{{ringDash()}} 339.3\"></circle>\n          </svg>\n          <div class=\"pk-ring-c\"><b>{{summary.available}}</b><span>chỗ trống</span></div>\n        </div>\n        <div>\n          <div class=\"pk-eyebrow\">Tình trạng bãi</div>\n          <div class=\"pk-verdict\" ng-class=\"{full: isFull()}\">{{isFull() ? 'Bãi đã đầy' : 'Còn ' + summary.available + ' chỗ trống'}}</div>\n          <div class=\"pk-hero-sub\">{{summary.occupied}} / {{summary.total}} ô đang có xe</div>\n          <div class=\"pk-stats\">\n            <div class=\"pk-stat\"><span>Đang đỗ</span><b>{{summary.occupied}}<small>xe</small></b></div>\n            <div class=\"pk-stat\"><span>Đang vào</span><b>{{summary.pending}}<small>xe</small></b></div>\n            <div class=\"pk-stat\"><span>Công suất</span><b>{{pct(summary.occupied, summary.total)}}<small>%</small></b></div>\n          </div>\n        </div>\n      </div>\n\n      <!-- SƠ ĐỒ BÃI -->\n      <div class=\"sp-card\">\n        <div class=\"sp-card-header\">\n          <div class=\"sp-card-title\">Sơ đồ bãi xe · {{slotList.length}} ô</div>\n          <div class=\"pk-legend\"><span><i style=\"background:var(--sp-ok)\"></i>Trống</span><span><i style=\"background:var(--sp-bad)\"></i>Có xe</span></div>\n        </div>\n        <div class=\"pk-lot\">\n          <div class=\"pk-gate\">\n            <div class=\"pk-bar\" ng-class=\"{open: gateState === 'OPEN'}\"><span class=\"post\"></span><span class=\"arm\"></span></div>\n            <div><b>Cổng barie</b><br><span>{{gateState === 'OPEN' ? 'Đang mở' : 'Đang đóng'}}</span></div>\n          </div>\n          <div class=\"pk-bays\">\n            <div class=\"pk-bay\" ng-repeat=\"s in slotList | orderBy:'id' track by (s.lot + ':' + s.id)\" ng-class=\"{occ: s.occupied}\">\n              <div class=\"pk-bay-top\"><span>Ô {{s.id}}</span><em>{{s.occupied ? 'Có xe' : 'Trống'}}</em></div>\n              <div class=\"pk-bay-ico\"><i class=\"fa\" ng-class=\"s.occupied ? 'fa-car' : 'fa-check'\"></i></div>\n              <div class=\"pk-bay-foot\">\n                <span ng-if=\"s.occupied && s.ts\"><b>{{dur(now - s.ts * 1000)}}</b>từ {{clock(s.ts)}}</span>\n                <span ng-if=\"!(s.occupied && s.ts)\">{{s.occupied ? 'Có xe' : 'Sẵn sàng đón xe'}}</span>\n              </div>\n            </div>\n          </div>\n        </div>\n      </div>\n\n      <!-- BIỂU ĐỒ -->\n      <div class=\"pk-charts\">\n        <div class=\"sp-card\">\n          <div class=\"sp-card-header\"><div class=\"sp-card-title\">Công suất theo thời gian</div><span style=\"font-size:11.5px;color:var(--sp-faint)\">{{occRange}}</span></div>\n          <div class=\"pk-chart\">\n            <span class=\"pk-yl\" style=\"top:0\">{{occMax}}</span><span class=\"pk-yl\" style=\"bottom:0\">0</span>\n            <svg viewBox=\"0 0 600 150\" preserveAspectRatio=\"none\">\n              <path class=\"c-grid\" ng-attr-d=\"{{occGrid}}\"></path>\n              <path class=\"c-area\" ng-attr-d=\"{{occArea}}\"></path>\n              <path class=\"c-line\" ng-attr-d=\"{{occLine}}\"></path>\n            </svg>\n            <div class=\"pk-empty\" ng-if=\"!occLine\">Chưa có dữ liệu</div>\n          </div>\n        </div>\n        <div class=\"sp-card\">\n          <div class=\"sp-card-header\"><div class=\"sp-card-title\">Lượt vào / ra theo giờ</div>\n            <div class=\"pk-legend\"><span><i style=\"background:var(--sp-accent)\"></i>Vào</span><span><i style=\"background:var(--sp-faint)\"></i>Ra</span></div></div>\n          <div class=\"pk-hours\">\n            <div class=\"pk-hcol\" ng-repeat=\"h in hours track by h.k\">\n              <div class=\"pk-hbars\"><span class=\"in\" ng-style=\"{height: h.hi + '%'}\"></span><span class=\"out\" ng-style=\"{height: h.ho + '%'}\"></span></div>\n              <label>{{h.label}}h</label>\n            </div>\n          </div>\n        </div>\n      </div>\n    </div>\n\n    <div class=\"pk-side\">\n      <!-- ĐIỀU KHIỂN -->\n      <div class=\"sp-card\">\n        <div class=\"sp-card-header\"><div class=\"sp-card-title\">Điều khiển cổng</div></div>\n        <div class=\"pk-ctrl\">\n          <button class=\"pk-btn primary\" ng-disabled=\"!online || pending\" ng-click=\"sendCmd('ENTRY')\"><i class=\"fa fa-sign-in\"></i>Mở cổng vào</button>\n          <button class=\"pk-btn soft\" ng-disabled=\"!online || pending\" ng-click=\"sendCmd('EXIT')\"><i class=\"fa fa-sign-out\"></i>Mở cổng ra</button>\n          <button class=\"pk-btn danger\" ng-class=\"{confirm: confirmClose}\" ng-disabled=\"!online || pending\" ng-click=\"sendCmd('CLOSE')\"><i class=\"fa fa-lock\"></i>{{confirmClose ? 'Bấm lại để xác nhận đóng cổng' : 'Đóng cổng'}}</button>\n        </div>\n        <div class=\"pk-ack\" ng-class=\"ack.tone\">\n          <i class=\"fa\" ng-class=\"{'fa-check-circle': ack.tone==='ok', 'fa-exclamation-circle': ack.tone==='bad', 'fa-circle-o-notch fa-spin': ack.tone==='wait', 'fa-circle-o': ack.tone==='idle'}\"></i>\n          <span>{{ack.text}}</span>\n        </div>\n        <div class=\"pk-hint\" ng-if=\"!online\">Thiết bị đang offline, không thể gửi lệnh.</div>\n      </div>\n\n      <!-- HOẠT ĐỘNG -->\n      <div class=\"sp-card\">\n        <div class=\"sp-card-header\"><div class=\"sp-card-title\">Hoạt động</div></div>\n        <div class=\"pk-two\">\n          <div class=\"pk-stat\"><span>Tổng lượt vào</span><b>{{totalIn}}<small>lượt</small></b></div>\n          <div class=\"pk-stat\"><span>Tổng lượt ra</span><b>{{totalOut}}<small>lượt</small></b></div>\n        </div>\n        <div class=\"pk-chips\">\n          <button class=\"pk-chip\" ng-class=\"{on: filter==='all'}\" ng-click=\"setFilter('all')\">Tất cả</button>\n          <button class=\"pk-chip\" ng-class=\"{on: filter==='in'}\" ng-click=\"setFilter('in')\">Vào</button>\n          <button class=\"pk-chip\" ng-class=\"{on: filter==='out'}\" ng-click=\"setFilter('out')\">Ra</button>\n          <button class=\"pk-chip\" ng-class=\"{on: filter==='alert'}\" ng-click=\"setFilter('alert')\">Cảnh báo</button>\n        </div>\n        <div class=\"pk-ev\">\n          <div class=\"pk-none\" ng-if=\"filteredEvents.length === 0\">Chưa có hoạt động nào</div>\n          <div class=\"pk-row\" ng-repeat=\"ev in filteredEvents track by $index\">\n            <div class=\"pk-eico\" ng-class=\"ev.type\"><i class=\"fa\" ng-class=\"evIcon(ev.type)\"></i></div>\n            <div class=\"pk-etext\"><b>{{ev.label || ev.type}}</b><span>{{ev.source}}</span></div>\n            <div class=\"pk-etime\">{{ev.time}}</div>\n          </div>\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n\n<script>\n(function (scope) {\n  var LS = 'sp-theme';\n  scope.now = Date.now();\n  scope.online = false;\n  scope.lastSeen = 0;\n  scope.gateState = 'CLOSED';\n  scope.summary = { total: 3, occupied: 0, pending: 0, available: 3 };\n  scope.slotMap = {\n    'lot1:1': { lot: 'lot1', id: 1, occupied: false, ts: 0 },\n    'lot1:2': { lot: 'lot1', id: 2, occupied: false, ts: 0 },\n    'lot1:3': { lot: 'lot1', id: 3, occupied: false, ts: 0 }\n  };\n  scope.slotList = Object.values(scope.slotMap);\n  scope.fullSince = null;\n  scope.history = [];\n  scope.hourly = {};\n  scope.hours = [];\n  scope.totalIn = 0;\n  scope.totalOut = 0;\n  scope.recentEvents = [];\n  scope.filteredEvents = [];\n  scope.filter = 'all';\n  scope.ack = { text: 'Sẵn sàng nhận lệnh', tone: 'idle' };\n  scope.pending = false;\n  scope.confirmClose = false;\n  scope.occLine = ''; scope.occArea = ''; scope.occGrid = ''; scope.occMax = 3; scope.occRange = '';\n\n  /* ---------- tiện ích hiển thị ---------- */\n  scope.pct = function (a, b) { return Math.round(((a || 0) / (b || 1)) * 100); };\n  scope.ringDash = function () { return (339.3 * scope.pct(scope.summary.occupied, scope.summary.total) / 100).toFixed(1); };\n  scope.isFull = function () { return scope.summary.total > 0 && scope.summary.available === 0; };\n  scope.fullMs = function () { return scope.fullSince ? Math.max(0, scope.now - scope.fullSince) : 0; };\n  scope.dur = function (ms) {\n    var s = Math.max(0, Math.floor(ms / 1000));\n    if (s < 60) return s + ' giây';\n    var m = Math.floor(s / 60);\n    if (m < 60) return m + ' phút';\n    return Math.floor(m / 60) + ' giờ ' + (m % 60) + ' phút';\n  };\n  scope.ago = function (t) {\n    if (!t) return '—';\n    var s = Math.floor((scope.now - t) / 1000);\n    if (s < 5) return 'vừa xong';\n    return scope.dur(s * 1000) + ' trước';\n  };\n  scope.clock = function (tsSec) { return new Date(tsSec * 1000).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }); };\n  scope.evIcon = function (t) {\n    return { ENTRY: 'fa-sign-in', EXIT: 'fa-sign-out', DENIED_FULL: 'fa-ban', FORCE_CLOSE: 'fa-lock', PENDING_EXPIRED: 'fa-clock-o' }[t] || 'fa-circle-o';\n  };\n\n  /* ---------- giao diện sáng / tối ---------- */\n  function applyTheme() { document.documentElement.classList.toggle('sp-dark', scope.dark); }\n  try { scope.dark = localStorage.getItem(LS) === 'dark'; } catch (e) { scope.dark = false; }\n  applyTheme();\n  scope.toggleTheme = function () {\n    scope.dark = !scope.dark;\n    applyTheme();\n    try { localStorage.setItem(LS, scope.dark ? 'dark' : 'light'); } catch (e) {}\n  };\n\n  /* ---------- lệnh điều khiển ---------- */\n  scope.sendCmd = function (type) {\n    if (!scope.online || scope.pending) return;\n    if (type === 'CLOSE' && !scope.confirmClose) {\n      scope.confirmClose = true;\n      setTimeout(function () { scope.$evalAsync(function () { scope.confirmClose = false; }); }, 3000);\n      return;\n    }\n    scope.confirmClose = false;\n    scope.pending = true;\n    setTimeout(function () { scope.$evalAsync(function () { scope.pending = false; }); }, 6500);\n    scope.send({ topic: 'ui_cmd', payload: type });\n  };\n\n  /* ---------- lịch sử hoạt động ---------- */\n  var CAT = { ENTRY: 'in', EXIT: 'out', DENIED_FULL: 'alert', FORCE_CLOSE: 'alert', PENDING_EXPIRED: 'alert' };\n  function refreshEvents() {\n    scope.filteredEvents = scope.recentEvents.filter(function (e) { return scope.filter === 'all' || CAT[e.type] === scope.filter; });\n  }\n  scope.setFilter = function (f) { scope.filter = f; refreshEvents(); };\n\n  /* ---------- biểu đồ ---------- */\n  function buildOcc() {\n    var H = scope.history || [];\n    if (!H.length) { scope.occLine = scope.occArea = scope.occGrid = ''; return; }\n    var W = 600, Ht = 150, pad = 6, now = scope.now;\n    var tStart = Math.min(Math.max(now - 3600000, H[0].t), now - 300000);\n    var max = Math.max(scope.summary.total || 1, 1);\n    H.forEach(function (p) { if (p.total > max) max = p.total; });\n    function x(t) { return pad + (Math.max(t, tStart) - tStart) / (now - tStart) * (W - 2 * pad); }\n    function y(v) { return Ht - pad - v / max * (Ht - 2 * pad); }\n    var cur = H[0].occ;\n    H.forEach(function (p) { if (p.t <= tStart) cur = p.occ; });\n    var d = 'M' + x(tStart).toFixed(1) + ' ' + y(cur).toFixed(1);\n    H.forEach(function (p) {\n      if (p.t > tStart) { d += ' L' + x(p.t).toFixed(1) + ' ' + y(cur).toFixed(1) + ' L' + x(p.t).toFixed(1) + ' ' + y(p.occ).toFixed(1); cur = p.occ; }\n    });\n    d += ' L' + x(now).toFixed(1) + ' ' + y(cur).toFixed(1);\n    scope.occLine = d;\n    scope.occArea = d + ' L' + x(now).toFixed(1) + ' ' + (Ht - pad) + ' L' + x(tStart).toFixed(1) + ' ' + (Ht - pad) + ' Z';\n    var g = '', step = max <= 6 ? 1 : Math.ceil(max / 4);\n    for (var v = 0; v <= max; v += step) { g += 'M' + pad + ' ' + y(v).toFixed(1) + ' H' + (W - pad) + ' '; }\n    scope.occGrid = g;\n    scope.occMax = max;\n    scope.occRange = Math.max(1, Math.round((now - tStart) / 60000)) + ' phút gần nhất';\n  }\n  function buildHours() {\n    var nowH = Math.floor(scope.now / 3600000), arr = [], mx = 1, i, k, b, d;\n    for (i = 11; i >= 0; i--) {\n      k = nowH - i; b = scope.hourly[k] || { 'in': 0, out: 0 }; d = new Date(k * 3600000);\n      arr.push({ k: k, label: (d.getHours() < 10 ? '0' : '') + d.getHours(), 'in': b['in'] || 0, out: b.out || 0 });\n      mx = Math.max(mx, b['in'] || 0, b.out || 0);\n    }\n    arr.forEach(function (a) {\n      a.hi = a['in'] ? Math.max(4, a['in'] / mx * 100) : 0;\n      a.ho = a.out ? Math.max(4, a.out / mx * 100) : 0;\n    });\n    scope.hours = arr;\n  }\n  buildOcc(); buildHours();\n\n  var tick = 0;\n  var timer = setInterval(function () {\n    scope.$evalAsync(function () {\n      scope.now = Date.now();\n      if (++tick % 10 === 0) { buildOcc(); buildHours(); }\n    });\n  }, 1000);\n  scope.$on('$destroy', function () { clearInterval(timer); });\n\n  /* ---------- nhận dữ liệu ---------- */\n  function seen(t) { scope.online = true; scope.lastSeen = t || Date.now(); }\n  function setSlots(list) {\n    scope.slotMap = {};\n    list.forEach(function (s) { scope.slotMap[s.lot + ':' + s.id] = s; });\n    scope.slotList = Object.values(scope.slotMap);\n  }\n  function setSummary(s, extra) {\n    scope.summary = s;\n    if (extra) { scope.fullSince = extra.fullSince || null; if (extra.history) scope.history = extra.history; }\n    else if (s.available === 0 && !scope.fullSince) scope.fullSince = Date.now();\n    else if (s.available > 0) scope.fullSince = null;\n    if (s.available === 0 && !scope.fullSince) scope.fullSince = Date.now();\n    buildOcc();\n  }\n  function setStats(p) {\n    scope.totalIn = p.totalIn || 0;\n    scope.totalOut = p.totalOut || 0;\n    if (Array.isArray(p.recentEvents)) { scope.recentEvents = p.recentEvents; refreshEvents(); }\n    if (p.hourly) { scope.hourly = p.hourly; buildHours(); }\n  }\n\n  scope.$watch('msg', function (msg) {\n    if (!msg || !msg.topic) return;\n    var p = msg.payload;\n    switch (msg.topic) {\n      case 'slot':\n        if (!p) return;\n        seen();\n        scope.slotMap[p.lot + ':' + p.id] = p;\n        scope.slotList = Object.values(scope.slotMap);\n        break;\n      case 'summary':\n        if (!p) return;\n        seen(); setSummary(p, msg.extra);\n        break;\n      case 'gate':\n        if (!p) return;\n        seen(); scope.gateState = p;\n        break;\n      case 'conn':\n        if (!p) return;\n        scope.online = !!p.online;\n        if (p.lastSeen) scope.lastSeen = p.lastSeen;\n        break;\n      case 'snapshot':\n        if (!p) return;\n        scope.online = !!p.online;\n        if (p.lastSeen) scope.lastSeen = p.lastSeen;\n        if (p.summary) setSummary(p.summary, { fullSince: p.fullSince, history: p.history });\n        if (p.gateState) scope.gateState = p.gateState;\n        if (Array.isArray(p.slots) && p.slots.length) setSlots(p.slots);\n        break;\n      case 'ack_status':\n        if (!p) return;\n        var t = String(p);\n        var tone = t.indexOf('⏳') > -1 ? 'wait' : (t.indexOf('✅') > -1 ? 'ok' : 'bad');\n        scope.ack = { text: t.replace(/[✅⏳⛔⚠❓\\uFE0F]/g, '').replace(/\\s+/g, ' ').trim(), tone: tone };\n        if (tone !== 'wait') scope.pending = false;\n        break;\n      case 'event_update':\n      case 'stats_snapshot':\n        if (p) setStats(p);\n        break;\n    }\n  });\n})(scope);\n</script>\n",
+        "storeOutMessages": false,
+        "fwdInMessages": false,
+        "resendOnRefresh": true,
+        "templateScope": "local",
+        "className": "",
+        "x": 810,
+        "y": 400,
+        "wires": [
+            [
+                "func_create_cmd"
+            ]
+        ]
+    },
+    {
+        "id": "inject_telegram_test",
+        "type": "inject",
+        "z": "tab_parking",
+        "name": "Test Gửi Telegram",
+        "props": [
+            {
+                "p": "payload"
+            },
+            {
+                "p": "topic",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "TEST",
+        "payload": "Hệ thống Bãi đỗ xe thông minh IoT (Nhóm 19) đã kết nối Telegram Bot thành công!",
+        "payloadType": "str",
+        "x": 150,
+        "y": 980,
+        "wires": [
+            [
+                "func_telegram_prepare"
+            ]
+        ]
+    },
+    {
+        "id": "func_telegram_prepare",
+        "type": "function",
+        "z": "tab_parking",
+        "name": "Telegram Bot: Định Dạng & Gửi Cảnh Báo",
+        "func": "// ============================================================================\n// CẤU HÌNH TELEGRAM BOT (ĐIỀN BOT_TOKEN VÀ CHAT_ID CỦA BẠN VÀO 2 DÒNG DƯỚI)\n// ============================================================================\nconst BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || \"DIEN_BOT_TOKEN_VAO_DAY\";\nconst CHAT_ID   = process.env.TELEGRAM_CHAT_ID   || \"DIEN_CHAT_ID_VAO_DAY\";\n\nif (!msg || !msg.payload) return null;\n\n// Nếu chưa điền Token hoặc Chat ID thì bỏ qua êm ái (không báo lỗi đỏ)\nif (!BOT_TOKEN || BOT_TOKEN === \"DIEN_BOT_TOKEN_VAO_DAY\" || !CHAT_ID || CHAT_ID === \"DIEN_CHAT_ID_VAO_DAY\") {\n    node.status({ fill: \"yellow\", shape: \"ring\", text: \"Chưa cấu hình BOT_TOKEN / CHAT_ID\" });\n    return null;\n}\n\n// Chống spam: cùng 1 loại cảnh báo (msg.topic) cách nhau tối thiểu 8 giây\nconst topicKey = msg.topic || \"ALERT\";\nconst lastSentMap = context.get(\"lastSentMap\", \"memory\") || {};\nconst now = Date.now();\nif (topicKey !== \"TEST\" && lastSentMap[topicKey] && (now - lastSentMap[topicKey] < 8000)) {\n    return null;\n}\nlastSentMap[topicKey] = now;\ncontext.set(\"lastSentMap\", lastSentMap, \"memory\");\n\nconst timeStr = new Date().toLocaleString(\"vi-VN\");\nconst titleMap = {\n    FULL_ALERT:    \"🚨 <b>CẢNH BÁO BÃI ĐẦY QUÁ 30 GIÂY</b>\",\n    CLEARED_ALERT: \"✅ <b>THÔNG BÁO CÓ CHỖ TRỐNG TRỞ LẠI</b>\",\n    EVENT:         \"⛔ <b>TỪ CHỐI XE VÀO (FAIL-SAFE)</b>\",\n    OFFLINE:       \"🔴 <b>CẢNH BÁO MẤT KẾT NỐI THIẾT BỊ</b>\",\n    TEST:          \"🔔 <b>KIỂM TRA KẾT NỐI TELEGRAM BOT</b>\"\n};\nconst header = titleMap[topicKey] || \"📢 <b>THÔNG BÁO BÃI ĐỖ XE IOT</b>\";\n\nconst text = `${header}\\n━━━━━━━━━━━━━━━\\n• <b>Nội dung:</b> ${msg.payload}\\n• <b>Bãi xe:</b> LOT-01 (Nhóm 19)\\n• <b>Thời gian:</b> ${timeStr}`;\n\nnode.status({ fill: \"green\", shape: \"dot\", text: \"Đang gửi: \" + topicKey });\n\nreturn {\n    method: \"POST\",\n    url: `https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`,\n    headers: { \"Content-Type\": \"application/json\" },\n    payload: {\n        chat_id: CHAT_ID,\n        text: text,\n        parse_mode: \"HTML\",\n        disable_web_page_preview: true\n    }\n};",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 490,
+        "y": 980,
+        "wires": [
+            [
+                "http_telegram_send"
+            ]
+        ]
+    },
+    {
+        "id": "http_telegram_send",
+        "type": "http request",
+        "z": "tab_parking",
+        "name": "POST Telegram API",
+        "method": "use",
+        "ret": "obj",
+        "paytoqs": "ignore",
+        "url": "",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": false,
+        "headers": [],
+        "x": 810,
+        "y": 980,
+        "wires": [
+            []
+        ]
+    }
 ]

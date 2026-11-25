@@ -195,7 +195,7 @@
               <span>2. NETWORK</span>
               <i class="fa-solid fa-wifi"></i>
             </div>
-            <p class="text-[11px] text-slate-300 leading-tight">ESP32 Wi-Fi · Đóng gói JSON · MQTT Client</p>
+            <p class="text-[11px] text-slate-300 leading-tight">ESP32 MQTT QoS 1 · Per-Slot Topic · Event &amp; ACK</p>
           </div>
 
           <!-- Tier 3 -->
@@ -204,7 +204,7 @@
               <span>3. MIDDLEWARE</span>
               <i class="fa-solid fa-diagram-project"></i>
             </div>
-            <p class="text-[11px] text-slate-300 leading-tight">Mosquitto Broker · Node-RED Flow & Rule</p>
+            <p class="text-[11px] text-slate-300 leading-tight">HiveMQ Broker · Node-RED Wildcard &amp; Rules</p>
           </div>
 
           <!-- Tier 4 -->
@@ -309,23 +309,23 @@
         </div>
       </div>
 
-      <!-- TIER 2 & 3: MQTT BROKER STREAM (MOSQUITTO) -->
+      <!-- TIER 2 & 3: MQTT BROKER STREAM (HIVEMQ) -->
       <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 shadow-xl flex-1 flex flex-col min-h-[195px]">
         <div class="flex items-center justify-between mb-2">
           <div class="flex items-center gap-2">
-            <span class="px-2 py-0.5 text-[10px] font-bold uppercase rounded bg-purple-500/20 text-purple-300 border border-purple-500/30">Mosquitto Broker</span>
-            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-200">Luồng Bản Tin MQTT (JSON Payload)</h3>
+            <span class="px-2 py-0.5 text-[10px] font-bold uppercase rounded bg-purple-500/20 text-purple-300 border border-purple-500/30">HiveMQ Broker</span>
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-200">Luồng Bản Tin MQTT (Per-Slot &amp; Event)</h3>
           </div>
           <div class="flex gap-1.5 text-[10px] mono">
-            <span class="px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-700/50">▲ parking/status</span>
-            <span class="px-1.5 py-0.5 rounded bg-purple-950 text-purple-300 border border-purple-700/50">▼ parking/gate/command</span>
+            <span class="px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-700/50">▲ +/slot/+/state</span>
+            <span class="px-1.5 py-0.5 rounded bg-purple-950 text-purple-300 border border-purple-700/50">▼ +/gate/cmd</span>
           </div>
         </div>
 
         <!-- Latest JSON Snapshot -->
         <div class="bg-slate-950 border border-slate-800 rounded-lg p-2.5 mb-2 mono text-xs flex items-center justify-between">
           <span class="text-slate-400 text-[11px]">Payload mới nhất:</span>
-          <code id="latestJsonCode" class="text-emerald-400 font-semibold">{"slot1":0, "slot2":0, "slot3":0, "free":3}</code>
+          <code id="latestJsonCode" class="text-emerald-400 font-semibold">{"total":3,"occupied":0,"pending":0,"available":3}</code>
         </div>
 
         <!-- Console Log Stream -->
@@ -1164,7 +1164,7 @@
         fullAlertSent = false;
 
         setHighlightTier(1, `SENSING: Xe ${this.plate} rời ${slot.name}`, `Cảm biến IR ${slot.name} (GPIO ${slot.gpio}) báo trống → Cập nhật Bảng LED 3D, LCD & MQTT.`);
-        updateHardwareAndPublishMQTT(`Xe ${this.plate} rời ${slot.name}`);
+        updateHardwareAndPublishMQTT(`Xe ${this.plate} rời ${slot.name}`, slot.id);
       }
     }
 
@@ -1230,23 +1230,30 @@
       if (availableSlot && freeCount > 0) {
         availableSlot.reserved = true;
         car.targetSlot = availableSlot;
-        openBarrierGate(`ESP32 mở Servo SG90 cho xe ${car.plate} vào ${availableSlot.name}`);
+        const ts = Math.floor(Date.now() / 1000);
+        const pending = SLOTS.filter(s => s.reserved && !s.occupied).length;
+        const occupied = SLOTS.filter(s => s.occupied).length;
+        const avail = Math.max(0, 3 - occupied - pending);
+        logMqttPacket('UPLINK', 'huit/nhom19/parking/lot1/event', JSON.stringify({ type: 'ENTRY', source: 'ULTRASONIC', ts }), `Xe ${car.plate} qua cổng`);
+        logMqttPacket('UPLINK', 'huit/nhom19/parking/lot1/gate/state', JSON.stringify({ state: 'OPEN', ts }), 'Mở Barie 90°');
+        logMqttPacket('UPLINK', 'huit/nhom19/parking/lot1/summary', JSON.stringify({ total: 3, occupied, pending, available: avail, ts }), `Pending=${pending}`);
+        openBarrierGate(`ESP32 mở Servo SG90 cho xe ${car.plate} vào bãi (pending=${pending})`);
       } else {
         car.state = 'REJECTED_AT_GATE';
         car.checkWaitTicks = 0;
 
-        setHighlightTier(3, `FAIL-SAFE: Bãi đã đầy (0/3 chỗ trống)! Từ chối xe ${car.plate}`, 'Node-RED Rule khoá Barie (Servo giữ 0°), xe rẽ phải qua làn thoát.');
+        setHighlightTier(1, `EDGE FAIL-SAFE: Bãi đã đầy (available = 0)! Từ chối xe ${car.plate}`, 'ESP32 tự khóa Barie tại chỗ (Servo giữ 0°), phát sự kiện DENIED_FULL lên Node-RED.');
         setTimeout(() => {
           setHighlightTier(4, `APPLICATION: Cảnh báo Telegram Bot & cập nhật Dashboard`, `Đã từ chối mở cổng cho xe ${car.plate} do hết chỗ.`);
         }, 320);
 
         addTelegramMessage(
           'CẢNH BÁO HẾT CHỖ (FAIL-SAFE)',
-          `⚠️ Bãi xe đã ĐẦY (0/3 chỗ trống)! Phát hiện xe ${car.plate} tại cổng (HC-SR04 = 6cm). Hệ thống giữ đóng Barie, xe chuyển hướng sang ngã rẽ phải.`,
+          `⚠️ Bãi xe đã ĐẦY (0/3 chỗ trống)! Phát hiện xe ${car.plate} tại cổng (HC-SR04 = 6cm). ESP32 giữ đóng Barie, phát sự kiện DENIED_FULL.`,
           'alert'
         );
 
-        logMqttPacket('DOWNLINK', 'parking/gate/command', '{"cmd":"LOCK_FULL","free":0}', 'Fail-Safe');
+        logMqttPacket('UPLINK', 'huit/nhom19/parking/lot1/event', JSON.stringify({ type: 'DENIED_FULL', source: 'ULTRASONIC', ts: Math.floor(Date.now() / 1000) }), 'Fail-Safe');
       }
     }
 
@@ -1282,7 +1289,7 @@
     }
 
     function onCarParkedInSlot(car, slot) {
-      updateHardwareAndPublishMQTT(`Xe ${car.plate} đỗ vào ${slot.name}`);
+      updateHardwareAndPublishMQTT(`Xe ${car.plate} đỗ vào ${slot.name}`, slot.id);
 
       if (getFreeSlotsCount() === 0 && !fullAlertSent) {
         fullAlertSent = true;
@@ -1294,11 +1301,12 @@
       }
     }
 
-    function updateHardwareAndPublishMQTT(eventNote = '') {
+    function updateHardwareAndPublishMQTT(eventNote = '', changedSlotId = null) {
       const s1 = SLOTS[0].occupied ? 1 : 0;
       const s2 = SLOTS[1].occupied ? 1 : 0;
       const s3 = SLOTS[2].occupied ? 1 : 0;
-      const free = 3 - (s1 + s2 + s3);
+      const occupiedCount = s1 + s2 + s3;
+      const free = 3 - occupiedCount;
 
       // 1. Cập nhật LCD 16x2 tại cổng
       const c1 = s1 ? 'X' : 'O';
@@ -1323,12 +1331,22 @@
         }
       });
 
-      // 3. Cập nhật bảng GPIO & JSON Payload
+      // 3. Cập nhật bảng GPIO & JSON Payload (CHỈ gửi đúng ô thay đổi theo kiến trúc v2)
       updateGpioPinUI();
-      const payloadObj = { slot1: s1, slot2: s2, slot3: s3, free: free };
-      const payloadStr = JSON.stringify(payloadObj);
-      document.getElementById('latestJsonCode').textContent = payloadStr;
-      logMqttPacket('UPLINK', 'parking/status', payloadStr, eventNote);
+      const ts = Math.floor(Date.now() / 1000);
+      const pending = SLOTS.filter(s => s.reserved && !s.occupied).length;
+      const avail = Math.max(0, free - pending);
+      if (changedSlotId) {
+        const slotObj = SLOTS.find(s => s.id === changedSlotId);
+        const slotPayload = JSON.stringify({ id: changedSlotId, occupied: !!slotObj.occupied, ts });
+        document.getElementById('latestJsonCode').textContent = slotPayload;
+        logMqttPacket('UPLINK', `huit/nhom19/parking/lot1/slot/${changedSlotId}/state`, slotPayload, eventNote);
+        logMqttPacket('UPLINK', 'huit/nhom19/parking/lot1/summary', JSON.stringify({ total: 3, occupied: occupiedCount, pending, available: avail, ts }), 'Đồng bộ Summary');
+      } else {
+        const summaryPayload = JSON.stringify({ total: 3, occupied: occupiedCount, pending, available: avail, ts });
+        document.getElementById('latestJsonCode').textContent = summaryPayload;
+        logMqttPacket('UPLINK', 'huit/nhom19/parking/lot1/summary', summaryPayload, eventNote);
+      }
 
       // 4. Cập nhật Node-RED Dashboard & chạy hiệu ứng sáng cả 4 tầng (1 -> 2 -> 3 -> 4)
       updateDashboardUI();
@@ -1337,9 +1355,9 @@
 
     function cascadeHighlightAllTiers(noteText) {
       setHighlightTier(1, `1. SENSING: ${noteText}`, 'Đọc cảm biến IR & HC-SR04');
-      setTimeout(() => setHighlightTier(2, `2. NETWORK: ESP32 Publish MQTT`, 'Truyền gói tin JSON qua topic parking/status'), 150);
-      setTimeout(() => setHighlightTier(3, `3. MIDDLEWARE: Node-RED xử lý logic`, 'Tính toán số chỗ trống & kiểm tra rule Fail-safe'), 300);
-      setTimeout(() => setHighlightTier(4, `4. APPLICATION: Cập nhật Dashboard & Telegram`, 'Hiển thị Gauge, LED trạng thái 3 ô realtime'), 450);
+      setTimeout(() => setHighlightTier(2, `2. NETWORK: ESP32 Publish MQTT (Delta)`, 'Chỉ truyền gói JSON của đúng ô đỗ thay đổi'), 150);
+      setTimeout(() => setHighlightTier(3, `3. MIDDLEWARE: Node-RED xử lý sự kiện`, 'Cập nhật map trạng thái & kiểm tra rule Fail-safe'), 300);
+      setTimeout(() => setHighlightTier(4, `4. APPLICATION: Cập nhật Dashboard & Telegram`, 'Chỉ render lại ô đỗ thay đổi trên giao diện'), 450);
     }
 
     function updateGpioPinUI() {
@@ -1617,9 +1635,18 @@
     }
 
     function triggerDownlinkEmergencyGate() {
-      logMqttPacket('DOWNLINK', 'parking/gate/command', '{"cmd":"OPEN_EMERGENCY"}', 'Từ Dashboard');
-      setHighlightTier(4, 'DOWNLINK COMMAND: Mở Barie 3D khẩn cấp từ Dashboard', 'Node-RED gửi lệnh qua topic "parking/gate/command" xuống ESP32 quay Servo SG90.');
-      openBarrierGate('Lệnh Downlink khẩn cấp từ Node-RED Dashboard');
+      const reqId = Date.now().toString(36).slice(-5);
+      const ts = Math.floor(Date.now() / 1000);
+      const free = getFreeSlotsCount();
+      logMqttPacket('DOWNLINK', 'huit/nhom19/parking/lot1/gate/cmd', JSON.stringify({ cmd: 'ENTRY', reqId }), 'Từ Dashboard');
+      if (free === 0) {
+        logMqttPacket('UPLINK', 'huit/nhom19/parking/lot1/gate/cmd/ack', JSON.stringify({ reqId, cmd: 'ENTRY', result: 'DENIED_FULL', ts }), 'ACK Fail-Safe');
+        setHighlightTier(1, 'COMMAND ACK: Từ chối mở cổng từ xa (DENIED_FULL)', 'ESP32 kiểm tra available = 0 → Từ chối lệnh ENTRY và trả gói ACK về Dashboard.');
+        return;
+      }
+      logMqttPacket('UPLINK', 'huit/nhom19/parking/lot1/gate/cmd/ack', JSON.stringify({ reqId, cmd: 'ENTRY', result: 'OK', ts }), 'ACK 42ms');
+      setHighlightTier(4, 'DOWNLINK COMMAND + ACK: Mở Barie từ xa thành công', 'Node-RED gửi lệnh kèm reqId qua "gate/cmd" → ESP32 mở Servo & phản hồi "gate/cmd/ack".');
+      openBarrierGate('Lệnh Downlink từ Node-RED Dashboard (Đã xác nhận ACK)');
     }
 
     function resetSimulation() {
