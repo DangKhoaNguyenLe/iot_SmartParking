@@ -11,14 +11,9 @@ static Servo barrier;
 static GateEventCallback onEvent = nullptr;
 static GateStateCallback onState = nullptr;
 
-// ---- Xe đã qua cổng vào nhưng chưa đỗ ----
-static uint32_t pendingAt[TOTAL_SLOTS];
-static uint8_t  pendingCount = 0;
-
-// ---- Nút bấm ----
-struct Button { uint8_t pin; bool stable; bool lastRaw; uint32_t changedAt; };
-static Button btnEntry = {PIN_BTN_ENTRY, HIGH, HIGH, 0};
-static Button btnExit  = {PIN_BTN_EXIT,  HIGH, HIGH, 0};
+// ---- Cờ ghi nhận cổng vừa mở bởi Siêu âm / Điều khiển từ xa (để không đếm trùng ENTRY khi xe vào ô) ----
+static bool     waitingForSlotEntry = false;
+static uint32_t waitingEntrySince   = 0;
 
 // ---- Siêu âm đo bằng ngắt ----
 static volatile uint32_t echoStart = 0, echoWidth = 0;
@@ -43,21 +38,10 @@ static void setBarrier(BarrierState s) {
   if (onState) onState(s == BarrierState::OPEN);
 }
 
-static bool buttonPressed(Button& b, uint32_t now) {
-  bool raw = digitalRead(b.pin);
-  if (raw != b.lastRaw) { b.lastRaw = raw; b.changedAt = now; }
-  if (raw != b.stable && now - b.changedAt >= BUTTON_DEBOUNCE_MS) {
-    b.stable = raw;
-    return raw == LOW;               // chỉ báo cạnh nhấn
-  }
-  return false;
-}
-
 static void expirePending(uint32_t now) {
-  uint8_t j = 0;
-  for (uint8_t i = 0; i < pendingCount; i++)
-    if (now - pendingAt[i] < PENDING_ENTRY_TIMEOUT) pendingAt[j++] = pendingAt[i];
-  if (j != pendingCount) { pendingCount = j; emit("PENDING_EXPIRED", "TIMER"); }
+  if (waitingForSlotEntry && (now - waitingEntrySince >= PENDING_ENTRY_TIMEOUT)) {
+    waitingForSlotEntry = false;
+  }
 }
 
 void gate_init(GateEventCallback ev, GateStateCallback st) {
@@ -65,8 +49,6 @@ void gate_init(GateEventCallback ev, GateStateCallback st) {
   onState = st;
   pinMode(PIN_TRIG, OUTPUT);
   pinMode(PIN_ECHO, INPUT);
-  pinMode(PIN_BTN_ENTRY, INPUT_PULLUP);
-  pinMode(PIN_BTN_EXIT, INPUT_PULLUP);
   attachInterrupt(digitalPinToInterrupt(PIN_ECHO), onEchoChange, CHANGE);
   barrier.attach(PIN_SERVO);
   barrier.write(0);
@@ -107,18 +89,15 @@ void gate_update() {
     }
   }
 
-  // 3. Nút bấm
-  if (buttonPressed(btnEntry, now)) gate_requestEntry("BUTTON");
-  if (buttonPressed(btnExit, now))  gate_requestExit("BUTTON");
-
-  // 4. Hủy lượt chờ quá hạn
+  // 3. Hủy lượt chờ quá hạn
   expirePending(now);
 }
 
 GateResult gate_requestEntry(const char* source) {
-  if (state == BarrierState::OPEN) return GateResult::BUSY;
   if (gate_getAvailable() == 0) { emit("DENIED_FULL", source); return GateResult::DENIED_FULL; }
-  if (pendingCount < TOTAL_SLOTS) pendingAt[pendingCount++] = millis();
+  if (state == BarrierState::OPEN) return GateResult::BUSY;
+  waitingForSlotEntry = true;
+  waitingEntrySince   = millis();
   setBarrier(BarrierState::OPEN);
   emit("ENTRY", source);
   return GateResult::OK;
@@ -126,31 +105,47 @@ GateResult gate_requestEntry(const char* source) {
 
 GateResult gate_requestExit(const char* source) {
   if (state == BarrierState::OPEN) return GateResult::BUSY;
-  // KHÔNG tự giải phóng ô: ô chỉ trống khi CẢM BIẾN ô báo trống.
-  // Cũng không từ chối khi occupied == 0, vì xe đã rời ô trước khi tới cổng ra.
   setBarrier(BarrierState::OPEN);
   emit("EXIT", source);
   return GateResult::OK;
 }
 
 void gate_forceClose(const char* source) {
+  waitingForSlotEntry = false;
   setBarrier(BarrierState::CLOSED);
   emit("FORCE_CLOSE", source);
 }
 
-void gate_notifySlotOccupied() {
-  if (pendingCount == 0) return;
-  for (uint8_t i = 1; i < pendingCount; i++) pendingAt[i - 1] = pendingAt[i];
-  pendingCount--;
+void gate_notifySlotOccupied(uint8_t slotId) {
+  if (waitingForSlotEntry) {
+    // Xe đã mở cổng qua siêu âm / điều khiển từ xa trước đó rồi mới vào ô -> chỉ khớp lượt, không đếm trùng ENTRY
+    waitingForSlotEntry = false;
+    return;
+  }
+  // Gạt công tắc 1 chạm trực tiếp vào ô -> tự động mở Barie đón xe & phát sự kiện ENTRY
+  char src[16];
+  snprintf(src, sizeof(src), "SLOT_%u", slotId);
+  setBarrier(BarrierState::OPEN);
+  openedAt = millis();
+  emit("ENTRY", src);
+}
+
+void gate_notifySlotFreed(uint8_t slotId) {
+  // Gạt công tắc 1 chạm giải phóng ô -> tự động mở Barie cho xe ra & phát sự kiện EXIT
+  char src[16];
+  snprintf(src, sizeof(src), "SLOT_%u", slotId);
+  setBarrier(BarrierState::OPEN);
+  openedAt = millis();
+  emit("EXIT", src);
 }
 
 bool    gate_isOpen()            { return state == BarrierState::OPEN; }
-uint8_t gate_getPendingEntries() { return pendingCount; }
+uint8_t gate_getPendingEntries() { return 0; }
 int     gate_getDistance()       { return distanceCm; }
 
 uint8_t gate_getAvailable() {
-  uint8_t free = slotManager_getFreeCount();
-  return free > pendingCount ? free - pendingCount : 0;
+  // Số chỗ trống luôn khớp 100% với số cảm biến/đèn LED ô đỗ đang trống
+  return slotManager_getFreeCount();
 }
 
 const char* gateResultToString(GateResult r) {

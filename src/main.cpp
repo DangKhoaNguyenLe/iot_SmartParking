@@ -10,7 +10,8 @@ static int lastAvailable = -1, lastPending = -1;
 // ---- Cầu nối giữa các module ----
 static void onSlotChanged(uint8_t id, bool occupied) {
   Serial.printf("[Slot %u] %s\n", id, occupied ? "CO XE" : "TRONG");
-  if (occupied) gate_notifySlotOccupied();
+  if (occupied) gate_notifySlotOccupied(id);
+  else          gate_notifySlotFreed(id);
   display_showSlot(id, occupied);
   net_publishSlot(id, occupied);            // CHỈ gửi ô vừa thay đổi
 }

@@ -38,7 +38,7 @@ flowchart TD
     end
 
     subgraph T1["TẦNG 1: THIẾT BỊ & CẢM BIẾN (Sensing & Actuators)"]
-        ESP32["ESP32 DevKit (PlatformIO / Wokwi Simulator)\n- N Ô đỗ: Cảm biến/Switch (GPIO 12, 14, 27) + LED (GPIO 26, 32, 33)\n- Cổng vào: HC-SR04 đo bằng ngắt (Trig: 5, Echo: 18) + Nút vào (GPIO 23)\n- Cổng ra: Nút ra (GPIO 19)\n- Chấp hành: SG90 Servo Barie (GPIO 15) + Buzzer (GPIO 25)\n- Hiển thị tại chỗ: LCD 16x2 I2C (SDA: 21, SCL: 22)"]
+        ESP32["ESP32 DevKit (PlatformIO / Wokwi Simulator)\n- N Ô đỗ: Cảm biến IR/Switch (GPIO 12, 14, 27) + LED (GPIO 26, 32, 33)\n- Cổng vào: HC-SR04 đo bằng ngắt (Trig: 5, Echo: 18)\n- Chấp hành: SG90 Servo Barie (GPIO 15) + Buzzer (GPIO 25)\n- Hiển thị tại chỗ: LCD 16x2 I2C (SDA: 21, SCL: 22)"]
     end
 
     T1 <-->|WiFi / MQTT QoS 1 JSON| T2
@@ -104,23 +104,19 @@ iot_SmartParking/
    ```
 3. Mở file `diagram.json` trên VS Code và bấm **Play (▶)** để khởi chạy Wokwi Simulator.
 
-### Bước 3: Cấu hình Cảnh báo Telegram Bot (Tùy chọn)
-1. Mở `http://localhost:1880`, nhấp đúp vào node **"Telegram Bot: Định Dạng & Gửi Cảnh Báo"** ở cuối Flow.
-2. Điền `BOT_TOKEN` (tạo từ `@BotFather`) và `CHAT_ID` (lấy từ `@userinfobot`) hoặc đặt biến môi trường `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID`, sau đó bấm **Deploy**.
-
 ---
 
 ## 🔄 5. Kịch Bản Kiểm Thử Hệ Thống (Theo Kiến Trúc v2)
 
 1. **Kiểm tra không gửi định kỳ cả bãi**:
    - Để hệ thống đứng yên: ESP32 chỉ gửi gói `/heartbeat` mỗi 5 giây, hoàn toàn không spam gói trạng thái toàn bãi mỗi 2 giây.
-2. **Cập nhật độc lập từng ô đỗ**:
-   - Gạt công tắc ô số 2 trên Wokwi sang vị trí có xe: ESP32 chỉ gửi đúng 1 gói `huit/nhom19/parking/lot1/slot/2/state` và 1 gói `/summary`. Trên Dashboard, chỉ ô số 2 đổi sang màu đỏ.
-3. **Quy trình Xe Vào thực tế (Cổng + Cảm biến ô + Chống kẹp Anti-pinch)**:
-   - Nhấn nút xanh (`Xe Den` - GPIO 23) hoặc kéo thanh trượt HC-SR04 < 100cm: Barie mở 90°, phát sự kiện `ENTRY` (kèm `id = <bootId>-<seq>`), số xe đang vào `pending = 1`, số chỗ khả dụng giảm 1. Nếu xe còn đứng dưới cổng (`HC-SR04 < 100cm`), Barie tự động giữ mở (Anti-pinch) cho tới khi xe qua khỏi cổng đủ 3 giây.
-   - Gạt công tắc 1 ô trống sang có xe (mô phỏng xe đã chạy từ cổng vào đỗ tại ô): Cảm biến ô báo có xe, `pending` giảm về `0`.
-4. **Quy trình Xe Ra thực tế**:
-   - Gạt công tắc ô đang có xe về vị trí trống (xe rời khỏi ô đỗ) $\rightarrow$ Nhấn nút vàng (`Xe Ra` - GPIO 19): Barie mở 90°, phát sự kiện `EXIT`, tổng lượt xe ra tăng 1.
+2. **Cập nhật độc lập từng ô đỗ & Tự động mở Barie (Gạt 1 chạm)**:
+   - Gạt công tắc ô số 2 trên Wokwi sang phải (vị trí có xe): ESP32 bật đèn LED đỏ ô 2, tự động mở Barie đón xe, gửi gói `huit/nhom19/parking/lot1/slot/2/state`, `/summary` và sự kiện `ENTRY`. Trên Dashboard, ô số 2 đổi sang màu đỏ và số chỗ trống giảm còn `2/3`.
+3. **Quy trình Xe Vào từ cổng qua cảm biến siêu âm + Chống kẹp (Anti-pinch)**:
+   - Kéo thanh trượt cảm biến siêu âm HC-SR04 < 100cm: Barie tự động mở 90°, phát sự kiện `ENTRY` (kèm `id = <bootId>-<seq>`). Nếu xe còn đứng dưới cổng (`HC-SR04 < 100cm`), Barie tự động giữ mở (Anti-pinch) cho tới khi xe qua khỏi cổng (`> 110cm`) đủ 3 giây.
+   - Gạt công tắc 1 ô trống sang phải (mô phỏng xe đã chạy từ cổng vào đỗ tại ô): Cảm biến ô báo có xe, khớp lượt vào mà không đếm trùng `ENTRY`.
+4. **Quy trình Xe Ra giải phóng ô đỗ**:
+   - Gạt công tắc ô đang có xe về bên trái (vị trí trống): Đèn LED đỏ tắt, ô đỗ được giải phóng ngay, Barie tự động mở 90° cho xe ra, phát sự kiện `EXIT`, tổng lượt xe ra tăng 1.
 5. **Điều khiển từ xa có mã xác thực `token`, phản hồi `ACK` & Fail-safe**:
-   - Khi cả 3 ô đã có xe (`available = 0`), bấm nút **"Mở cổng vào"** trên Web Dashboard: ESP32 từ chối mở cổng, phát còi bíp cảnh báo, trả gói ACK `DENIED_FULL` kèm thời gian phản hồi (ms) hiển thị ngay trên Dashboard (và gửi cảnh báo về Telegram), không làm sai lệch trạng thái của bất kỳ ô đỗ nào.
+   - Khi cả 3 ô đã có xe (`available = 0`), kéo thanh trượt HC-SR04 < 100cm hoặc bấm nút **"Mở cổng vào"** trên Web Dashboard: ESP32 từ chối mở cổng, phát còi bíp cảnh báo, trả gói ACK `DENIED_FULL` kèm thời gian phản hồi (ms) hiển thị ngay trên Dashboard, không làm sai lệch trạng thái của bất kỳ ô đỗ nào.
 

@@ -92,26 +92,6 @@
       "top": -50,
       "left": 200,
       "attrs": {}
-    },
-    {
-      "type": "wokwi-pushbutton",
-      "id": "btn_car",
-      "top": 280,
-      "left": -30,
-      "attrs": {
-        "color": "green",
-        "label": "Xe Den"
-      }
-    },
-    {
-      "type": "wokwi-pushbutton",
-      "id": "btn_exit",
-      "top": 280,
-      "left": 40,
-      "attrs": {
-        "color": "yellow",
-        "label": "Xe Ra"
-      }
     }
   ],
   "connections": [
@@ -200,7 +180,7 @@
       []
     ],
     [
-      "sw_slot1:1",
+      "sw_slot1:3",
       "esp:GND.1",
       "black",
       []
@@ -212,7 +192,7 @@
       []
     ],
     [
-      "sw_slot2:1",
+      "sw_slot2:3",
       "esp:GND.1",
       "black",
       []
@@ -224,7 +204,7 @@
       []
     ],
     [
-      "sw_slot3:1",
+      "sw_slot3:3",
       "esp:GND.1",
       "black",
       []
@@ -275,30 +255,6 @@
       "led_slot3:C",
       "esp:GND.1",
       "black",
-      []
-    ],
-    [
-      "btn_car:1.l",
-      "esp:GND.1",
-      "black",
-      []
-    ],
-    [
-      "btn_car:2.l",
-      "esp:D23",
-      "green",
-      []
-    ],
-    [
-      "btn_exit:1.l",
-      "esp:GND.1",
-      "black",
-      []
-    ],
-    [
-      "btn_exit:2.l",
-      "esp:D19",
-      "yellow",
       []
     ]
   ]

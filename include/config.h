@@ -13,8 +13,6 @@ static_assert(sizeof(SLOT_LED_PINS) == sizeof(SLOT_SENSOR_PINS), "So LED phai ba
 #define PIN_ECHO        18
 #define PIN_SERVO       15
 #define PIN_BUZZER      25
-#define PIN_BTN_ENTRY   23
-#define PIN_BTN_EXIT    19
 
 // ===================== LCD =====================
 #define LCD_I2C_ADDR    0x27
@@ -23,7 +21,6 @@ static_assert(sizeof(SLOT_LED_PINS) == sizeof(SLOT_SENSOR_PINS), "So LED phai ba
 
 // ===================== THỜI GIAN =====================
 #define SLOT_DEBOUNCE_MS        300     // cảm biến ô phải ổn định 300ms mới ghi nhận
-#define BUTTON_DEBOUNCE_MS      50
 #define BARRIER_OPEN_DURATION   3000
 #define PING_INTERVAL           100
 #define THRESHOLD_DIST          100     // cm
