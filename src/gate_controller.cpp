@@ -117,12 +117,8 @@ void gate_forceClose(const char* source) {
 }
 
 void gate_notifySlotOccupied(uint8_t slotId) {
-  if (waitingForSlotEntry) {
-    // Xe đã mở cổng qua siêu âm / điều khiển từ xa trước đó rồi mới vào ô -> chỉ khớp lượt, không đếm trùng ENTRY
-    waitingForSlotEntry = false;
-    return;
-  }
-  // Gạt công tắc 1 chạm trực tiếp vào ô -> tự động mở Barie đón xe & phát sự kiện ENTRY
+  // Gạt công tắc vào ô -> luôn mở Barie đón xe & phát sự kiện ENTRY cho đúng ô đó
+  waitingForSlotEntry = false;
   char src[16];
   snprintf(src, sizeof(src), "SLOT_%u", slotId);
   setBarrier(BarrierState::OPEN);

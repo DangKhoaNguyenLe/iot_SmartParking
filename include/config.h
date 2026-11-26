@@ -20,8 +20,8 @@ static_assert(sizeof(SLOT_LED_PINS) == sizeof(SLOT_SENSOR_PINS), "So LED phai ba
 #define LCD_ROWS        2
 
 // ===================== THỜI GIAN =====================
-#define SLOT_DEBOUNCE_MS        300     // cảm biến ô phải ổn định 300ms mới ghi nhận
-#define BARRIER_OPEN_DURATION   3000
+#define SLOT_DEBOUNCE_MS        100     // cảm biến ô ổn định 100ms là ghi nhận ngay
+#define BARRIER_OPEN_DURATION   1800    // giữ mở Barie 1.8 giây sau khi xe qua cổng
 #define PING_INTERVAL           100
 #define THRESHOLD_DIST          100     // cm
 #define DIST_HYSTERESIS         10      // cm, tránh nhấp nháy quanh ngưỡng

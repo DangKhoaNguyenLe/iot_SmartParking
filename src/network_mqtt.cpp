@@ -113,11 +113,12 @@ static void enqueueEvent(const char* type, const char* source) {
     eqCount--;
   }
   QueuedEvent& ev = eventQueue[eqTail];
-  snprintf(ev.id, sizeof(ev.id), "%s-%lu", bootId, (unsigned long)eventSeq);
+  uint32_t ts = nowTs();
+  snprintf(ev.id, sizeof(ev.id), "%s-%lu-%lu", bootId, (unsigned long)ts, (unsigned long)eventSeq);
   ev.seq = eventSeq;
   strlcpy(ev.type, type, sizeof(ev.type));
   strlcpy(ev.source, source, sizeof(ev.source));
-  ev.ts = nowTs();
+  ev.ts = ts;
   eqTail = (eqTail + 1) % EVENT_QUEUE_CAPACITY;
   eqCount++;
   if (netMutex) xSemaphoreGive(netMutex);
@@ -191,7 +192,8 @@ static void flushQueues() {
 
     if (!hasOutbox) break;
 
-    if (mqtt.publish(msg.topic, msg.payload, strlen(msg.payload), msg.retained, msg.qos)) {
+    // Gửi trực tiếp qua kết nối TCP đang mở (qos 0) để không bị chặn 300ms chờ PUBACK mỗi gói khi bật nhiều ô cùng lúc
+    if (mqtt.publish(msg.topic, msg.payload, strlen(msg.payload), msg.retained, 0)) {
       Serial.printf("[MQTT Uplink] %s -> %s\n", msg.topic, msg.payload);
     } else {
       // Nếu gửi thất bại do vừa rớt mạng, dừng xả
@@ -221,7 +223,7 @@ static void flushQueues() {
     char buf[192];
     size_t n = serializeJson(d, buf, sizeof(buf));
 
-    if (mqtt.publish(T_EVENT, buf, n, false, 1)) {
+    if (mqtt.publish(T_EVENT, buf, n, false, 0)) {
       Serial.printf("[MQTT Event] %s -> %s\n", T_EVENT, buf);
       if (netMutex) xSemaphoreTake(netMutex, portMAX_DELAY);
       if (eqCount > 0) {
@@ -250,6 +252,10 @@ static void connectMqtt() {
     return;
   }
   Serial.println("[MQTT] Da ket noi");
+  // Sinh lại bootId khi kết nối mạng thành công (lúc này thời gian trễ mạng & NTP là ngẫu nhiên thật)
+  uint16_t macTail = (uint16_t)(ESP.getEfuseMac() & 0xFFFF);
+  uint16_t rnd = (uint16_t)((esp_random() ^ micros() ^ (uint32_t)time(nullptr)) & 0xFFFF);
+  snprintf(bootId, sizeof(bootId), "%04x%04x", (unsigned)macTail, (unsigned)rnd);
   mqtt.publish(T_ONLINE, "online", true, 1);
   mqtt.subscribe(T_GATE_CMD, 1);
   needFullSync = true;   // Báo cho Core 1 đồng bộ lại state

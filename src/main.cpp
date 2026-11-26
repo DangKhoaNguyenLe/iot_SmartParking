@@ -69,4 +69,5 @@ void loop() {
   display_update();
   syncSummary();
   net_update();
+  delay(10); // Nhường CPU để Wokwi Simulator luôn đạt 100% tốc độ thời gian thực
 }

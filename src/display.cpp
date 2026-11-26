@@ -11,20 +11,31 @@ void display_init() {
   digitalWrite(PIN_BUZZER, LOW);
   lcd.init();
   lcd.backlight();
+  if (TOTAL_SLOTS <= 3) {
+    lcd.setCursor(0, 1);
+    lcd.print("S1:-  S2:-  S3:-");
+  }
 }
 
 void display_showFree(uint8_t available, uint8_t total) {
   char line[LCD_COLS + 1];
-  if (available > 0) snprintf(line, sizeof(line), "Con cho: %u/%u", available, total);
-  else               snprintf(line, sizeof(line), "BAI DA DAY!");
+  if (available > 0) snprintf(line, sizeof(line), "Available: %u/%u", available, total);
+  else               snprintf(line, sizeof(line), "PARKING FULL!");
   lcd.setCursor(0, 0);
   lcd.printf("%-16s", line);          // đệm khoảng trắng thay cho lcd.clear()
 }
 
 void display_showSlot(uint8_t slotId, bool occupied) {
   if (slotId < 1 || slotId > LCD_COLS) return;
-  lcd.setCursor(slotId - 1, 1);
-  lcd.print(occupied ? 'X' : '-');
+  if (TOTAL_SLOTS <= 3 && slotId <= 3) {
+    // Bố cục 16 cột cân đối: "S1:-  S2:X  S3:-" (chỉ ghi đè đúng vị trí ký tự của ô thay đổi)
+    uint8_t col = (slotId - 1) * 6 + 3;
+    lcd.setCursor(col, 1);
+    lcd.print(occupied ? 'X' : '-');
+  } else {
+    lcd.setCursor(slotId - 1, 1);
+    lcd.print(occupied ? 'X' : '-');
+  }
 }
 
 void display_beep(uint8_t times) {
