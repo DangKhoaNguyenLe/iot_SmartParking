@@ -4,11 +4,13 @@
 
 static LiquidCrystal_I2C lcd(LCD_I2C_ADDR, LCD_COLS, LCD_ROWS);
 static uint8_t  beepToggles = 0;
+static uint16_t beepFreq = 2000;
 static uint32_t beepAt = 0;
 
 void display_init() {
+  setToneChannel(7); // Tách kênh LEDC (Timer 3) khỏi kênh 0 của ESP32Servo
   pinMode(PIN_BUZZER, OUTPUT);
-  digitalWrite(PIN_BUZZER, LOW);
+  noTone(PIN_BUZZER);
   lcd.init();
   lcd.backlight();
   if (TOTAL_SLOTS <= 3) {
@@ -38,16 +40,26 @@ void display_showSlot(uint8_t slotId, bool occupied) {
   }
 }
 
-void display_beep(uint8_t times) {
+void display_beep(uint8_t times, uint16_t freqHz) {
+  if (times == 0) {
+    beepToggles = 0;
+    noTone(PIN_BUZZER);
+    return;
+  }
+  beepFreq = freqHz;
   beepToggles = times * 2;
-  beepAt = millis() - 100;
+  beepAt = millis() - 120;
 }
 
 void display_update() {
   if (beepToggles == 0) return;
   uint32_t now = millis();
-  if (now - beepAt < 100) return;
+  if (now - beepAt < 120) return;
   beepAt = now;
   beepToggles--;
-  digitalWrite(PIN_BUZZER, (beepToggles % 2) ? HIGH : LOW);
+  if (beepToggles % 2) {
+    tone(PIN_BUZZER, beepFreq);
+  } else {
+    noTone(PIN_BUZZER);
+  }
 }

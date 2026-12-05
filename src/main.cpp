@@ -18,7 +18,11 @@ static void onSlotChanged(uint8_t id, bool occupied) {
 
 static void onGateEvent(const char* type, const char* source) {
   Serial.printf("[Gate] %s (%s)\n", type, source);
-  display_beep(strcmp(type, "DENIED_FULL") == 0 ? 3 : 1);
+  if (strcmp(type, "DENIED_FULL") == 0) {
+    display_beep(3, 2500); // Cảnh báo 3 hồi (tần số cao) khi có xe đến mà bãi đã đầy
+  } else {
+    display_beep(1, 1500); // 1 tiếng bíp ngắn xác nhận sự kiện cổng bình thường
+  }
   net_publishEvent(type, source);
 }
 
@@ -44,9 +48,13 @@ static void syncSummary() {
   int available = gate_getAvailable();
   int pending   = gate_getPendingEntries();
   if (available == lastAvailable && pending == lastPending) return;
+  bool justBecameFull = (lastAvailable > 0 && available == 0);
   lastAvailable = available;
   lastPending   = pending;
   display_showFree(available, TOTAL_SLOTS);
+  if (justBecameFull) {
+    display_beep(2, 1200); // Thông báo 2 hồi ngay khi ô cuối cùng vừa đầy
+  }
   net_publishSummary(TOTAL_SLOTS, slotManager_getOccupiedCount(), pending, available);
 }
 
@@ -54,7 +62,7 @@ void setup() {
   Serial.begin(115200);
   Serial.println("================================================");
   Serial.println("  HE THONG BAI DO XE MINI THONG MINH IOT (ESP32)");
-  Serial.println("       Nhom 19 - De tai 13 - Kien truc v2       ");
+  Serial.println("                Nhom 19 - De tai 13             ");
   Serial.println("================================================");
   display_init();
   slotManager_init(onSlotChanged);

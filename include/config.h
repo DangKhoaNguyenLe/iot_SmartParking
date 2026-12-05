@@ -1,12 +1,14 @@
 #pragma once
 #include <Arduino.h>
 
-// ===================== Ô ĐỖ (mở rộng: chỉ cần thêm phần tử vào 2 mảng) =====================
-// Cảm biến ô: INPUT_PULLUP, mức LOW = CÓ XE (switch gạt nối GND / IR sensor active-low)
-constexpr uint8_t SLOT_SENSOR_PINS[] = {12, 14, 27};
-constexpr uint8_t SLOT_LED_PINS[]    = {26, 32, 33};
-constexpr uint8_t TOTAL_SLOTS = sizeof(SLOT_SENSOR_PINS) / sizeof(SLOT_SENSOR_PINS[0]);
-static_assert(sizeof(SLOT_LED_PINS) == sizeof(SLOT_SENSOR_PINS), "So LED phai bang so cam bien o");
+// ===================== Ô ĐỖ (mở rộng: chỉ cần thêm phần tử vào các mảng) =====================
+// Cảm biến ô: Siêu âm HC-SR04 (< SLOT_THRESHOLD_DIST = CÓ XE, > ngưỡng + trễ = TRỐNG)
+constexpr uint8_t SLOT_TRIG_PINS[] = {13, 14, 27};
+constexpr uint8_t SLOT_ECHO_PINS[] = {34, 35, 19};
+constexpr uint8_t SLOT_LED_PINS[]  = {26, 32, 33};
+constexpr uint8_t TOTAL_SLOTS = sizeof(SLOT_TRIG_PINS) / sizeof(SLOT_TRIG_PINS[0]);
+static_assert(sizeof(SLOT_ECHO_PINS) == sizeof(SLOT_TRIG_PINS), "So chan ECHO phai bang so chan TRIG");
+static_assert(sizeof(SLOT_LED_PINS)  == sizeof(SLOT_TRIG_PINS), "So LED phai bang so cam bien o");
 
 // ===================== CỔNG =====================
 #define PIN_TRIG        5
@@ -21,6 +23,9 @@ static_assert(sizeof(SLOT_LED_PINS) == sizeof(SLOT_SENSOR_PINS), "So LED phai ba
 
 // ===================== THỜI GIAN =====================
 #define SLOT_DEBOUNCE_MS        100     // cảm biến ô ổn định 100ms là ghi nhận ngay
+#define SLOT_PING_INTERVAL      60      // ms, luân phiên đo từng cảm biến ô tránh nhiễu chéo
+#define SLOT_THRESHOLD_DIST     100     // cm (< 100cm = CÓ XE)
+#define SLOT_DIST_HYSTERESIS    10      // cm (> 110cm = TRỐNG, tránh nhấp nháy quanh ngưỡng)
 #define BARRIER_OPEN_DURATION   1800    // giữ mở Barie 1.8 giây sau khi xe qua cổng
 #define PING_INTERVAL           100
 #define THRESHOLD_DIST          100     // cm

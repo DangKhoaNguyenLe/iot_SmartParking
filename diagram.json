@@ -36,25 +36,31 @@
       }
     },
     {
-      "type": "wokwi-slide-switch",
-      "id": "sw_slot1",
-      "top": 50,
-      "left": -150,
-      "attrs": {}
+      "type": "wokwi-hc-sr04",
+      "id": "us_slot1",
+      "top": -140,
+      "left": -340,
+      "attrs": {
+        "distance": "150"
+      }
     },
     {
-      "type": "wokwi-slide-switch",
-      "id": "sw_slot2",
-      "top": 100,
-      "left": -150,
-      "attrs": {}
+      "type": "wokwi-hc-sr04",
+      "id": "us_slot2",
+      "top": 0,
+      "left": -340,
+      "attrs": {
+        "distance": "150"
+      }
     },
     {
-      "type": "wokwi-slide-switch",
-      "id": "sw_slot3",
-      "top": 150,
-      "left": -150,
-      "attrs": {}
+      "type": "wokwi-hc-sr04",
+      "id": "us_slot3",
+      "top": 140,
+      "left": -340,
+      "attrs": {
+        "distance": "150"
+      }
     },
     {
       "type": "wokwi-led",
@@ -174,39 +180,75 @@
       []
     ],
     [
-      "sw_slot1:2",
-      "esp:D12",
-      "yellow",
+      "us_slot1:VCC",
+      "esp:VIN",
+      "red",
       []
     ],
     [
-      "sw_slot1:3",
+      "us_slot1:GND",
       "esp:GND.1",
       "black",
       []
     ],
     [
-      "sw_slot2:2",
+      "us_slot1:TRIG",
+      "esp:D13",
+      "green",
+      []
+    ],
+    [
+      "us_slot1:ECHO",
+      "esp:D34",
+      "yellow",
+      []
+    ],
+    [
+      "us_slot2:VCC",
+      "esp:VIN",
+      "red",
+      []
+    ],
+    [
+      "us_slot2:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "us_slot2:TRIG",
       "esp:D14",
+      "green",
+      []
+    ],
+    [
+      "us_slot2:ECHO",
+      "esp:D35",
       "yellow",
       []
     ],
     [
-      "sw_slot2:3",
+      "us_slot3:VCC",
+      "esp:VIN",
+      "red",
+      []
+    ],
+    [
+      "us_slot3:GND",
       "esp:GND.1",
       "black",
       []
     ],
     [
-      "sw_slot3:2",
+      "us_slot3:TRIG",
       "esp:D27",
-      "yellow",
+      "green",
       []
     ],
     [
-      "sw_slot3:3",
-      "esp:GND.1",
-      "black",
+      "us_slot3:ECHO",
+      "esp:D19",
+      "yellow",
       []
     ],
     [
